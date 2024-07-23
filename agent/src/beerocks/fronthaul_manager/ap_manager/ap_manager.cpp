@@ -2697,14 +2697,13 @@ bool ApManager::hal_event_handler(bwl::base_wlan_hal::hal_event_ptr_t event_ptr)
             }
 
             tlvBeaconMetricsResponse->associated_sta_mac() = mgmt_frame->mac;
-            send_cmdu(cmdu_tx);
 
             std::vector<uint8_t> data = mgmt_frame->data;
 
             // Strip first 3 bytes of data from management frame to get the measurement report list
             data.erase(data.begin(), data.begin() + 3);
 
-            if (!tlvBeaconMetricsResponse->set_measurement_report_list(data.data(), sizeof(data))) {
+            if (!tlvBeaconMetricsResponse->set_measurement_report_list(data.data(), data.size())) {
                 LOG(DEBUG) << "set_measurement_report_list failed!";
                 return false;
             }
@@ -2718,7 +2717,6 @@ bool ApManager::hal_event_handler(bwl::base_wlan_hal::hal_event_ptr_t event_ptr)
             // Print the mgmt_frame->data
             LOG(DEBUG) << "data: " << data;
             LOG(DEBUG) << "Sending ieee1905_1::eMessageType::BEACON_METRICS_RESPONSE_MESSAGE";
-
             send_cmdu(cmdu_tx);
             return true;
         }
