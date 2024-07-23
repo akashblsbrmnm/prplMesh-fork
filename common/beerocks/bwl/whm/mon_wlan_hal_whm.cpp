@@ -653,17 +653,6 @@ bool mon_wlan_hal_whm::process_wpa_ctrl_event(const beerocks::wbapi::AmbiorixVar
             // Add the message to the queue
             event_queue_push(event, resp_buff);
         }
-
-        // Allocate response object
-        auto resp_buff2 = ALLOC_SMART_BUFFER(sizeof(SBeaconResponse11k));
-        auto resp2      = reinterpret_cast<SBeaconResponse11k *>(resp_buff2.get());
-        LOG_IF(!resp2, FATAL) << "Memory allocation failed!";
-
-        // Initialize the message
-        memset(resp_buff2.get(), 0, sizeof(SBeaconResponse11k));
-
-        event_queue_push(Event::RRM_Beacon_Response, resp_buff2);
-
     } break;
     case Event::RRM_Beacon_Response: {
 

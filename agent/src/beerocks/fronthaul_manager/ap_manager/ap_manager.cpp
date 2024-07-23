@@ -2703,7 +2703,7 @@ bool ApManager::hal_event_handler(bwl::base_wlan_hal::hal_event_ptr_t event_ptr)
             // Strip first 3 bytes of data from management frame to get the measurement report list
             data.erase(data.begin(), data.begin() + 3);
 
-            if (!tlvBeaconMetricsResponse->set_measurement_report_list(&data, sizeof(data))) {
+            if (!tlvBeaconMetricsResponse->set_measurement_report_list(data.data(), data.size())) {
                 LOG(DEBUG) << "set_measurement_report_list failed!";
                 return false;
             }
