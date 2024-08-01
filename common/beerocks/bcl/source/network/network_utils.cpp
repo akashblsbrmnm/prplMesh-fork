@@ -1563,6 +1563,20 @@ bool network_utils::set_vlan_packet_filter(bool set, const std::string &bss_ifac
         return false;
     }
 
+    // Static variable to ensure the commands are executed only once
+    static bool commands_executed = false;
+    if (!commands_executed) {
+        // Execute the commands
+        std::system("tc qdisc add dev wlan2.3 handle ffff: ingress");
+        std::system("tc filter add dev wlan2.3 parent ffff: protocol 802.1Q u32 match u16 0x8100 "
+                    "0xffff at -2 action vlan pop");
+        std::system(
+            "tc filter add dev wlan2.3 parent ffff: protocol all u32 match u8 0 0 action pass");
+
+        // Mark as executed
+        commands_executed = true;
+    }
+
     // Command example:
     // ebtables -t <table> -{A (Append)|D (Delete)} <Chain> [-p <protocol>]
     // [-J <jump target {ACCEPT|DROP|CONTINUE|RETURN}>] [-i <iface>]
