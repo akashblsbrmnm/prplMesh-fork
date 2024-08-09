@@ -402,7 +402,7 @@ void TrafficSeparation::set_vlan_policy(const std::string &iface, ePortMode port
                                             untagged);
 
         // Filter packets containing the VID of the Untagged Port.
-        network_utils::set_vlan_packet_filter(true, iface, untagged_port_vid);
+        // network_utils::set_vlan_packet_filter(true, iface, untagged_port_vid);
     }
 }
 
