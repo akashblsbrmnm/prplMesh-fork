@@ -1044,8 +1044,21 @@ bool ap_wlan_hal_whm::set_radio_mbo_assoc_disallow(bool enable)
 
 bool ap_wlan_hal_whm::set_primary_vlan_id(uint16_t primary_vlan_id)
 {
-    // Networking is responsible of handling vlanId, so pwhm does not interfere with vlans.
-    LOG(TRACE) << __func__ << " - NOT IMPLEMENTED";
+    for (auto &vap : m_vapsExtInfo) {
+        auto vlanid_pwhm = m_ambiorix_cl.get_param(vap.second.path, "MultiAPVLANID");
+
+        if (vlanid_pwhm == nullptr) {
+            LOG(DEBUG) << "Failed reading: " << vap.second.path << ".MultiAPVLANID";
+            continue;
+        }
+
+        if (vlanid_pwhm->set(primary_vlan_id)) {
+            LOG(DEBUG) << "Failed setting: " << vap.second.path << ".MultiAPVLANID";
+        } else {
+            LOG(INFO) << "Set " << vap.second.path << ".MultiAPVLANID to " << primary_vlan_id;
+        }
+    }
+
     return true;
 }
 
