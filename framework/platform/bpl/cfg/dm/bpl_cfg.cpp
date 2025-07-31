@@ -37,8 +37,6 @@ int cfg_is_master()
     }
 }
 
-#ifndef KEEP_UCI_GENERAL_OPTIONS
-
 int cfg_get_management_mode()
 {
     int management_mode{BPL_MGMT_MODE_MULTIAP_AGENT}; // Agent by default
@@ -66,12 +64,10 @@ int cfg_get_management_mode(std::string &mode)
 
 int cfg_get_certification_mode()
 {
-    int certification_mode{1}; // on by default
-    read_agent_config_param(certification_mode, "CertificationMode");
+    int certification_mode{1}; // 1 by default
+    read_agent_config_param("CertificationMode", certification_mode);
     return certification_mode;
 }
-
-#endif
 
 int cfg_get_stop_on_failure_attempts()
 {
@@ -635,9 +631,7 @@ int cfg_get_load_steer_on_vaps(int num_of_interfaces,
     return RETURN_OK;
 }
 
-#ifndef KEEP_UCI_GENERAL_OPTIONS
-bool cfg_commit_changes() { return true; }
-#endif
+bool cfg_commit_changes() { return true; };
 
 } // namespace bpl
 } // namespace beerocks
