@@ -19,6 +19,7 @@
 #include "tasks/statistics_polling_task.h"
 #include "tasks/task_pool.h"
 
+#include "../../../common/beerocks/bwl/include/bwl/ap_wlan_hal.h"
 #include "../../../common/beerocks/bwl/include/bwl/base_wlan_hal.h"
 #include <bcl/beerocks_cmdu_server.h>
 #include <bcl/beerocks_defines.h>
@@ -206,6 +207,15 @@ public:
     bool trigger_vbss_move(const sMacAddr &connected_ruid, const sMacAddr &dest_ruid,
                            const sMacAddr &vbssid, const sMacAddr &client_mac,
                            const std::string &new_bss_ssid, const std::string &new_bss_pass);
+
+    /**
+     * @brief Sets the disabled subchannel bitmap
+     *
+     * @param bitmap The bitmap of disabled subchannels
+     * @return True if set was successful, false otherwise.
+     */
+    bool set_eht_operations(const sMacAddr &agent_mac_addr, const sMacAddr &radio_mac,
+                            const sMacAddr &bssid, uint16_t bitmap);
 
     /**
      * @brief Triggers the sending of QoS configuration to agents
