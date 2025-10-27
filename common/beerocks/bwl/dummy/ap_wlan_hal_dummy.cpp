@@ -155,8 +155,25 @@ bool ap_wlan_hal_dummy::set_channel(int chan, beerocks::eWiFiBandwidth bw, int c
     return write_status_file("channel", value.str());
 }
 
-bool ap_wlan_hal_dummy::set_disabled_subchannels(uint16_t disabled_subchannel_bitmap)
+bool ap_wlan_hal_dummy::set_disabled_subchannels(uint16_t bitmap)
 {
+    std::string channels_in_use = "36,40,44,48,52,56,60,64";
+    LOG(DEBUG) << "channels in use " << channels_in_use;
+
+    auto channels = beerocks::string_utils::str_split(channels_in_use, ',');
+
+    std::string disabled_subchannels = "";
+
+    for (size_t i = 0; i < channels.size(); ++i) {
+        if ((bitmap >> i) & 1) {
+            if (!disabled_subchannels.empty()) {
+                disabled_subchannels += ",";
+            }
+            disabled_subchannels += channels[i];
+        }
+    }
+
+    LOG(DEBUG) << "disabled sub channels are " << disabled_subchannels << " exactly";
     return true;
 }
 
