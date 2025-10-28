@@ -1200,24 +1200,17 @@ bool ap_wlan_hal_whm::set_disabled_subchannels(uint16_t bitmap)
 
     std::string channels_in_use;
     // ChannelsInUse always contains channels in order
-    m_ambiorix_cl.get_param(channels_in_use, m_radio_path, "ChannelsInUse");
+    if (!m_ambiorix_cl.get_param(channels_in_use, m_radio_path, "ChannelsInUse")) {
+        LOG(ERROR) << "failed to get ChannelsInUse for " << m_radio_path;
+        return false;
+    }
     LOG(DEBUG) << "channels in use " << channels_in_use << " for radio " << m_radio_path;
 
-    auto channels = beerocks::string_utils::str_split(channels_in_use, ',');
+    std::string disabled_subchannels;
 
-    std::string disabled_subchannels = "";
+    bwl::base_wlan_hal::apply_bitmask_to_csv(channels_in_use, bitmap, disabled_subchannels);
 
-    for (size_t i = 0; i < channels.size(); ++i) {
-        if ((bitmap >> i) & 1) {
-            if (!disabled_subchannels.empty()) {
-                disabled_subchannels += ",";
-            }
-            disabled_subchannels += channels[i];
-        }
-    }
-
-    LOG(DEBUG) << "radio is " << m_radio_path;
-    LOG(DEBUG) << "disabled sub channels are " << disabled_subchannels;
+    LOG(DEBUG) << "disabled sub channels are " << disabled_subchannels << " exactly";
 
     AmbiorixVariant new_obj(AMXC_VAR_ID_HTABLE);
     new_obj.add_child("DisabledSubChannels", disabled_subchannels);
