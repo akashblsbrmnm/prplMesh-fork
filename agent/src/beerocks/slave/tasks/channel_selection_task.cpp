@@ -279,7 +279,8 @@ void ChannelSelectionTask::handle_channel_preference_query(ieee1905_1::CmduMessa
 bool ChannelSelectionTask::handle_eht_operation_tlv(wfa_map::tlvEHTOperations &eht_ops_tlv)
 {
 
-    auto db = AgentDB::get();
+    auto db     = AgentDB::get();
+    bool status = false;
 
     for (auto radio_idx = 0; radio_idx < eht_ops_tlv.num_radio(); ++radio_idx) {
         auto eht_operations_radio = std::get<1>(eht_ops_tlv.radio_entries(radio_idx));
@@ -294,6 +295,7 @@ bool ChannelSelectionTask::handle_eht_operation_tlv(wfa_map::tlvEHTOperations &e
         auto &radio_request   = m_pending_selection.requests[radio_mac];
 
         LOG(DEBUG) << "EHT Operation params are received for radio : " << radio_mac;
+        status = true;
 
         auto eht_operations_bss = std::get<1>(eht_operations_radio.bss_entries(0));
 
@@ -317,7 +319,7 @@ bool ChannelSelectionTask::handle_eht_operation_tlv(wfa_map::tlvEHTOperations &e
         radio_request.eht_operations_received = true;
     }
 
-    return true;
+    return status;
 }
 
 void ChannelSelectionTask::handle_channel_selection_request(ieee1905_1::CmduMessageRx &cmdu_rx,

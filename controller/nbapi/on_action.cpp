@@ -940,11 +940,11 @@ amxd_status_t trigger_vbss_move(amxd_object_t *object, amxd_function_t *func, am
  * @brief add EHT Operation TLV with disabled subchannel bitmap as an argument
  *
  * Example of usage:
- * Device.WiFi.DataElements.Network.Device.1.Radio.1.BSS.1.SetEHTOperations(DisabledSubchannelBitmap="0001")
+ * Device.WiFi.DataElements.Network.Device.1.Radio.1.BSS.1.SetEHTOperations(DisabledSubchannelBitmap="0x01")
  *
  */
-amxd_status_t set_eht_operations(amxd_object_t *object, amxd_function_t *func, amxc_var_t *args,
-                                 amxc_var_t *ret)
+amxd_status_t set_eht_operations(amxd_object_t *bss_instance, amxd_function_t *func,
+                                 amxc_var_t *args, amxc_var_t *ret)
 {
     auto controller_ctx = g_database->get_controller_ctx();
 
@@ -956,52 +956,28 @@ amxd_status_t set_eht_operations(amxd_object_t *object, amxd_function_t *func, a
     amxc_var_t value;
     amxc_var_init(&value);
 
-    //get radio mac
-    amxd_object_t *parent = amxd_object_get_parent(amxd_object_get_parent(object));
-    amxd_object_get_param(parent, "ID", &value);
-    const char *str = amxc_var_constcast(cstring_t, &value);
+    amxd_object_t *radio = amxd_object_get_parent(amxd_object_get_parent(bss_instance));
+    amxd_object_get_param(radio, "ID", &value);
+    const std::string radio_mac = amxc_var_constcast(cstring_t, &value);
 
-    const char *path = amxd_object_get_path(parent, AMXD_OBJECT_AUTO_PATH);
-    LOG(DEBUG) << "Parent object path for radio: " << path;
-
-    if (str == nullptr) {
-        LOG(ERROR) << "Failed fetching radio mac";
-        amxc_var_clean(&value);
-        return amxd_status_object_not_found;
-    };
-    std::string radio_mac(str);
     if (radio_mac.empty()) {
         LOG(ERROR) << "radio_mac is empty";
         amxc_var_clean(&value);
         return amxd_status_parameter_not_found;
     }
 
-    LOG(DEBUG) << "Radio mac is " << radio_mac;
+    amxd_object_t *agent = amxd_object_get_parent(amxd_object_get_parent(radio));
+    amxd_object_get_param(agent, "ID", &value);
+    const std::string agent_mac = amxc_var_constcast(cstring_t, &value);
 
-    //get agent mac
-    parent = amxd_object_get_parent(amxd_object_get_parent(parent));
-    amxd_object_get_param(parent, "ID", &value);
-    str = amxc_var_constcast(cstring_t, &value);
-
-    path = amxd_object_get_path(parent, AMXD_OBJECT_AUTO_PATH);
-    LOG(DEBUG) << "Parent object path for agent: " << path;
-
-    if (str == nullptr) {
-        LOG(ERROR) << "Failed fetching agent mac";
-        amxc_var_clean(&value);
-        return amxd_status_object_not_found;
-    };
-    std::string agent_mac(str);
     if (agent_mac.empty()) {
         LOG(ERROR) << "agent_mac is empty";
         amxc_var_clean(&value);
         return amxd_status_parameter_not_found;
     }
 
-    LOG(DEBUG) << "Agent mac is " << agent_mac;
-
-    amxd_object_get_param(object, "BSSID", &value);
-    std::string bssid_str = amxc_var_constcast(cstring_t, &value);
+    amxd_object_get_param(bss_instance, "BSSID", &value);
+    const std::string bssid_str = amxc_var_constcast(cstring_t, &value);
 
     if (bssid_str.empty()) {
         LOG(ERROR) << "bssid_str is empty";

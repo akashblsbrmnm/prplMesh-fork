@@ -4816,14 +4816,14 @@ bool Controller::set_eht_operations(const sMacAddr &agent_mac_addr, const sMacAd
         return false;
     }
 
-    LOG(DEBUG) << "Radio channel is " << radio->wifi_channel.get_channel() << "and bandwidth "
+    LOG(DEBUG) << "Radio channel is " << radio->wifi_channel.get_channel() << " and bandwidth "
                << bw;
 
     int num_channels =
         beerocks::utils::count_target_bandwidth(bw, beerocks::eWiFiBandwidth::BANDWIDTH_20);
     uint16_t max_bitmap = (1 << num_channels) - 1;
     if (bitmap > max_bitmap) {
-        LOG(ERROR) << "Invalid bitmap " << bitmap << "for bandwidth " << bw;
+        LOG(ERROR) << "Invalid bitmap " << bitmap << " for bandwidth " << bw;
         return false;
     }
 
