@@ -183,6 +183,25 @@
             }
         }
 
+        /**
+         * Request to set the channel on a radio. This command triggers an
+         * EasyMesh controller to send a Channel Selection Request message
+         * [Section 8.2/EasyMesh].
+         *
+         * @version 2.19
+         */
+        %instance bool ChannelSelectionRequest(
+            /**
+             * Due to ambiorix limitation the argument is wrapped around in a
+             * htable. The underlying schema is:
+             *
+             *   Class.{i}.OpClass - uint32, 0..255
+             *   Class.{i}.Channel.{i}.Channel - uint32, 0.255
+             *   Class.{i}.Channel.{i}.Preference - uint32, 0.15
+             */
+            %in htable Class
+        );
+
         object Capabilities;
 
         /**
