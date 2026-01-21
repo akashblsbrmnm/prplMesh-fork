@@ -67,7 +67,6 @@ else
   ba-cli X_PRPLWARE-COM_Agent.Configuration.BackhaulWireInterface="eth0_2"
 fi
 
-ba-cli WiFi.AccessPoint.*.MBOEnable=1
 ba-cli WiFi.AccessPoint.*.DefaultDeviceType="Data"
 ba-cli WiFi.AccessPoint.*.BridgeInterface="br-lan"
 
@@ -112,11 +111,6 @@ ba-cli "WiFi.set_trace_zone(zone=mxlRad, level=500)"
 # Reduce DWELL time of channel scans to 20ms
 printf "protected\nDevice.WiFi.Vendor.ModuleMode.CertificationMode=1\nexit\n" | ba-cli
 
-# Traffic Separation Configuration
-ba-cli WiFi.AccessPoint.*.MultiAPProfile=3
-sleep 2
-ba-cli WiFi.EndPoint.*.Vendor.MultiApProfile=3
-sleep 2
 #iw dev wlan0 iwlwav sCoCPower 0 1 1
 sleep 1
 #iw dev wlan2 iwlwav sCoCPower 0 1 1

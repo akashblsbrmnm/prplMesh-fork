@@ -28,17 +28,6 @@ else
   ba-cli X_PRPLWARE-COM_Agent.Configuration.BackhaulWireInterface="eth0_2"
 fi
 
-uci batch << 'EOF'
-set prplmesh.radio0.hostap_iface='wlan2'
-set prplmesh.radio0.hostap_iface_steer_vaps='wlan2.1'
-set prplmesh.radio0.sta_iface='wlan3'
-set prplmesh.radio1.hostap_iface='wlan0'
-set prplmesh.radio1.hostap_iface_steer_vaps='wlan0.1'
-set prplmesh.radio1.sta_iface='wlan1'
-EOF
-
-uci commit
-
 # Required for config_load:
 . /lib/functions/system.sh
 # Required for config_foreach:
@@ -49,7 +38,6 @@ ubus-cli WiFi.EndPoint.1.ProfileReference=0
 ubus-cli WiFi.EndPoint.1.Enable=0
 ubus-cli WiFi.EndPoint.1.Enable=1
 
-ubus-cli "WiFi.AccessPoint.*.MBOEnable=1"
 ubus-cli WiFi.AccessPoint.*.DefaultDeviceType="Data"
 ubus-cli WiFi.AccessPoint.*.BridgeInterface="br-lan"
 
@@ -80,10 +68,7 @@ ubus-cli "WiFi.set_trace_zone(zone=mxlRad, level=500)"
 # ubus-cli WiFi.Vendor.ModuleMode.CertificationMode=1
 
 sleep 3
-ubus-cli WiFi.AccessPoint.*.MultiAPProfile=3
-sleep 2
-ubus-cli WiFi.EndPoint.*.Vendor.MultiApProfile=3
-sleep 2
+
 #iw dev wlan0 iwlwav sCoCPower 0 1 1
 sleep 1
 #iw dev wlan2 iwlwav sCoCPower 0 1 1

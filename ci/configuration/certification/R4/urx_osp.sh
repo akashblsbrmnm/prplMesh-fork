@@ -97,7 +97,6 @@ ubus-cli WiFi.EndPoint.1.ProfileReference=0
 ubus-cli WiFi.EndPoint.1.Enable=0
 ubus-cli WiFi.EndPoint.1.Enable=1
 
-ubus-cli "WiFi.AccessPoint.*.MBOEnable=1"
 ubus-cli WiFi.AccessPoint.*.DefaultDeviceType="Data"
 ubus-cli WiFi.AccessPoint.*.BridgeInterface="br-lan"
 
@@ -157,10 +156,6 @@ ubus-cli "WiFi.addVAPIntf(vap=wlan0_3,radio=radio0,bridge=br-lan)"
 sleep 3
 ubus-cli "WiFi.addVAPIntf(vap=wlan0_4,radio=radio0,bridge=br-lan)"
 sleep 3
-ubus-cli WiFi.AccessPoint.*.MultiAPProfile=3
-sleep 2
-ubus-cli WiFi.EndPoint.*.Vendor.MultiApProfile=3
-sleep 2
 iw dev wlan0 iwlwav sCoCPower 0 1 1
 sleep 1
 iw dev wlan2 iwlwav sCoCPower 0 1 1
