@@ -208,6 +208,7 @@ bool sta_wlan_hal_whm::process_scan_complete_event(const std::string &result)
 
     if (result == "error") {
         LOG(DEBUG) << " received ScanComplete event with Error indication!";
+        event_queue_push(Event::ScanFailed);
         m_scan_active = false;
         return false;
     }
@@ -319,10 +320,11 @@ bool sta_wlan_hal_whm::scan_bss(const sMacAddr &bssid, uint8_t channel,
             false; // if for some reasons, no scan is active, stopScan will return error, thus the need to reset m_scan_active
     }
 
+    const auto channel_str = std::to_string(channel) + ",";
     AmbiorixVariant result;
     AmbiorixVariant args(AMXC_VAR_ID_HTABLE);
     args.add_child("BSSID", tlvf::mac_to_string(bssid));
-    args.add_child("channels", channel);
+    args.add_child("channels", channel_str);
     if (!m_ambiorix_cl.call(m_radio_path, "startScan", args, result)) {
         LOG(ERROR) << " remote function call startScan Failed!";
         return false;
@@ -377,6 +379,9 @@ int sta_wlan_hal_whm::get_scan_results(const std::string &ssid, std::vector<sSca
         if (map.find("CentreChannel") != map.end()) {
             map["CentreChannel"].get(center_channel);
         }
+        if (map.find("SSID") != map.end()) {
+            map["SSID"].get(ap.ssid);
+        }
         int32_t bandwidth(0);
         if (map.find("Bandwidth") != map.end()) {
             map["Bandwidth"].get(bandwidth);
@@ -389,6 +394,9 @@ int sta_wlan_hal_whm::get_scan_results(const std::string &ssid, std::vector<sSca
                 WifiChannel wifi_chan(channel, center_channel,
                                       utils::convert_bandwidth_to_enum(bandwidth));
                 ap.freq_type = wifi_chan.get_freq_type();
+            }
+            if (ap.freq_type == beerocks::eFreqType::FREQ_UNKNOWN) {
+                ap.freq_type = get_radio_info().frequency_band;
             }
         }
 
@@ -422,6 +430,20 @@ bool sta_wlan_hal_whm::connect(const std::string &ssid, const std::string &pass,
     if (!disconnect()) {
         LOG(WARNING) << "Failed disconnecting before connecting to the new BSSID";
         return false;
+    }
+
+    // The underlying driver may not be smart enough to handle gracefully a
+    // case where the target BSS is on another channel. Even if it does, this
+    // shouldn't hurt. This is best-effort because it doesn't wait either.
+    const auto channel_number = channel.first;
+    if (channel_number) {
+        AmbiorixVariant params(AMXC_VAR_ID_HTABLE);
+        params.add_child("Channel", channel_number);
+        const bool ok = m_ambiorix_cl.update_object(m_radio_path, params);
+        if (!ok) {
+            LOG(ERROR) << "Failed to set channel " << int(channel_number)
+                       << " on radio: " << m_radio_path << ", expect connection issues";
+        }
     }
 
     // Set profile
@@ -1037,6 +1059,21 @@ bool sta_wlan_hal_whm::process_ep_wps_event(const std::string &interface,
             .pass         = key,
             .hidden_ssid  = false,
         };
+
+        auto msg_buff =
+            ALLOC_SMART_BUFFER(sizeof(sACTION_BACKHAUL_UPDATE_CREDENTIALS_NOTIFICATION));
+        auto msg =
+            reinterpret_cast<sACTION_BACKHAUL_UPDATE_CREDENTIALS_NOTIFICATION *>(msg_buff.get());
+        const char *ssid_c_str = ssid.c_str();
+        const char *key_c_str  = key.c_str();
+        memset(msg_buff.get(), 0, sizeof(sACTION_BACKHAUL_UPDATE_CREDENTIALS_NOTIFICATION));
+        if (ssid_c_str)
+            strncpy(msg->ssid, ssid_c_str, sizeof(msg->ssid) - 1);
+        if (key_c_str)
+            strncpy(msg->pass, key_c_str, sizeof(msg->pass) - 1);
+        msg->sec = sec;
+        event_queue_push(Event::Provisioned, msg_buff);
+
         return set_profile(profile);
     }
 

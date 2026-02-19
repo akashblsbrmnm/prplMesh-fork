@@ -167,7 +167,7 @@ public:
         std::string dm_path; /**< data model path */
 
         /** MAC of the Backhaul STA */
-        sMacAddr backhaul_station_mac;
+        sMacAddr backhaul_station_mac = beerocks::net::network_utils::ZERO_MAC;
 
         beerocks::eNodeState state = beerocks::STATE_CONNECTED;
         std::chrono::steady_clock::time_point last_state_change;
@@ -534,6 +534,9 @@ public:
 
         //TODO: Implement diffrent iface types (PPM-1656)
         beerocks::eIfaceType backhaul_iface_type;
+
+        // Backhaul media type as per TR181::2.20 specification
+        ieee1905_1::eMediaType backhaul_media_type;
 
         // Local radio the backhaul station use. If `nullptr` the backhaul is wired.
         std::shared_ptr<Agent::sRadio> wireless_backhaul_radio;

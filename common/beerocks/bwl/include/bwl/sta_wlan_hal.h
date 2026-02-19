@@ -31,9 +31,12 @@ public:
         Terminating,
         Affiliated_Link_Connected,
         ScanResults,
+        ScanFailed,
         ChannelSwitch,
 
         STA_Unassoc_RSSI,
+
+        Provisioned,
 
         Interface_Connected_OK,
         Interface_Reconnected_OK,

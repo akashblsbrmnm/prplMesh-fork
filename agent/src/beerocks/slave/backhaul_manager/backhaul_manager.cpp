@@ -42,6 +42,7 @@
 #include <bpl/bpl_err.h>
 
 #include <net/if.h> // if_nametoindex
+#include <numeric>
 
 namespace beerocks {
 
@@ -62,6 +63,11 @@ constexpr auto fsm_timer_period = std::chrono::milliseconds(500);
  * Timeout to process a Backhaul Steering Request message.
  */
 constexpr auto backhaul_steering_timeout = std::chrono::milliseconds(10000);
+
+/**
+ * Retry interval for Backhaul Steering scan.
+ */
+constexpr auto backhaul_steering_scan_retry = std::chrono::milliseconds(1000);
 
 /**
  * Timeout to process a "dev_reset_default" WFA-CA command.
@@ -562,18 +568,6 @@ bool BackhaulManager::handle_backhaul_connect()
     // Initialize backhaul bssid to empty in case in the connected type is wired. If it is not,
     // will be overriden in the loop below.
     db->backhaul.backhaul_bssid = {};
-
-    for (auto &radio_info : m_radios_info) { // Detach from unused stations first
-        if (db->backhaul.connection_type == AgentDB::sBackhaul::eConnectionType::Wireless &&
-            radio_info->sta_iface == db->backhaul.selected_iface_name) {
-            continue;
-        } else {
-            clear_radio_handlers(radio_info);
-            if (radio_info->sta_wlan_hal) {
-                radio_info->sta_wlan_hal.reset();
-            }
-        }
-    }
 
     for (auto &radio_info : m_radios_info) {
         if (db->backhaul.connection_type == AgentDB::sBackhaul::eConnectionType::Wireless &&
@@ -1191,6 +1185,29 @@ bool BackhaulManager::backhaul_fsm_wireless(bool &skip_select)
                 UTILS_SLEEP_MSEC(1000);
             }
             break;
+        }
+
+        /* If for some reason the device was provisioned but there's no
+         * connection chances are the underlying HAL (eg. relying on TR-181
+         * EndPoint Profile configurations) lost its data. Try to reconnect as
+         * if connection was lost at runtime.
+         */
+        const bool provisioned = !db->device_conf.back_radio.ssid.empty();
+        if (provisioned) {
+            const int num_connected =
+                std::accumulate(m_radios_info.begin(), m_radios_info.end(), false,
+                                [](bool acc, const std::shared_ptr<sRadioInfo> &radio_info) {
+                                    return acc + ((radio_info->sta_wlan_hal &&
+                                                   radio_info->sta_wlan_hal->is_connected())
+                                                      ? 1
+                                                      : 0);
+                                });
+            const bool nothing_is_connected = (num_connected == 0);
+            if (nothing_is_connected) {
+                LOG(DEBUG) << "No connected backhaul interface, initiating scan";
+                FSM_MOVE_STATE(INITIATE_SCAN);
+                break;
+            }
         }
 
         state_attempts = 0;     // for next state
@@ -1881,12 +1898,10 @@ bool BackhaulManager::handle_slave_backhaul_message(int fd, ieee1905_1::CmduMess
             return false;
         }
 
-        // This parameter is unused in connect function for a STA, which is our case.
-        // We just create a valid parameter for compilation purpose.
-        std::pair<uint8_t, beerocks::eFreqType> channel =
-            std::make_pair(0, beerocks::eFreqType::FREQ_24G);
-        sta_wlan_hal->connect(config_data->ssid_str(), config_data->network_key_str(), sec, false,
-                              tlvf::mac_to_string(config_data->bssid_attr().data), channel, false);
+        const std::string ssid = config_data->ssid_str();
+        const std::string pass = config_data->network_key_str();
+        const std::string security(bwl::wifi_sec_to_c_str(sec));
+        bpl::cfg_set_beerocks_credentials(ssid, pass, security);
         break;
     }
     case beerocks_message::ACTION_BACKHAUL_MLD_UPDATE_REQUEST: {
@@ -2075,6 +2090,44 @@ bool BackhaulManager::send_slaves_tear_down()
     return true;
 }
 
+bool BackhaulManager::retry_steer_scan()
+{
+    if (m_backhaul_steering_scan_retry_timer != beerocks::net::FileDescriptor::invalid_descriptor) {
+        LOG(DEBUG) << "Removing existing backhaul steering scan retry timer";
+        m_timer_manager->remove_timer(m_backhaul_steering_scan_retry_timer);
+    }
+
+    m_backhaul_steering_scan_retry_timer = m_timer_manager->add_timer(
+        "Backhaul Steering Scan Retry", backhaul_steering_scan_retry,
+        std::chrono::milliseconds::zero(), [&](int fd, beerocks::EventLoop &loop) {
+            auto iface_hal = get_wireless_hal(m_backhaul_steering_iface);
+            if (!iface_hal) {
+                LOG(ERROR) << "Failed to get iface_hal for iface " << m_backhaul_steering_iface
+                           << " to restart steering scan";
+                return true;
+            }
+
+            const bool scan_started =
+                iface_hal->scan_bss(m_backhaul_steering_bssid, m_backhaul_steering_channel.first,
+                                    m_backhaul_steering_channel.second);
+            if (!scan_started) {
+                LOG(ERROR) << "Failed to restart steering scan on iface "
+                           << m_backhaul_steering_iface;
+                return true;
+            }
+
+            return true;
+        });
+
+    if (m_backhaul_steering_scan_retry_timer == beerocks::net::FileDescriptor::invalid_descriptor) {
+        LOG(ERROR) << "Failed to create backhaul steering scan retry timer";
+        return false;
+    }
+
+    LOG(DEBUG) << "Created backhaul steering scan retry timer";
+    return false;
+}
+
 bool BackhaulManager::hal_event_handler(bwl::base_wlan_hal::hal_event_ptr_t event_ptr,
                                         std::string iface)
 {
@@ -2092,6 +2145,23 @@ bool BackhaulManager::hal_event_handler(bwl::base_wlan_hal::hal_event_ptr_t even
     auto data  = event_ptr->second.get();
 
     switch (event) {
+
+    case Event::Provisioned: {
+        LOG(DEBUG) << "WPA EVENT_PROVISIONED on iface=" << iface;
+
+        if (FSM_IS_IN_STATE(WAIT_WPS)) {
+            auto msg = static_cast<bwl::sACTION_BACKHAUL_UPDATE_CREDENTIALS_NOTIFICATION *>(data);
+            if (!msg) {
+                LOG(ERROR)
+                    << "ACTION_BACKHAUL_PROVISIONED_NOTIFICATION not found on Provisioned event";
+                return false;
+            }
+
+            LOG(INFO) << "Storing new credentials from WPS";
+            const std::string security_str(bwl::wifi_sec_to_c_str(msg->sec));
+            bpl::cfg_set_beerocks_credentials(msg->ssid, msg->pass, security_str);
+        }
+    } break;
 
     case Event::Connected: {
 
@@ -2133,6 +2203,11 @@ bool BackhaulManager::hal_event_handler(bwl::base_wlan_hal::hal_event_ptr_t even
 
             m_backhaul_steering_bssid = beerocks::net::network_utils::ZERO_MAC;
             m_timer_manager->remove_timer(m_backhaul_steering_timer);
+
+            if (m_backhaul_steering_scan_retry_timer !=
+                beerocks::net::FileDescriptor::invalid_descriptor) {
+                m_timer_manager->remove_timer(m_backhaul_steering_scan_retry_timer);
+            }
 
             create_backhaul_steering_response(wfa_map::tlvErrorCode::eReasonCode::RESERVED, bssid);
 
@@ -2314,6 +2389,20 @@ bool BackhaulManager::hal_event_handler(bwl::base_wlan_hal::hal_event_ptr_t even
 
     } break;
 
+    case Event::ScanFailed: {
+        if (FSM_IS_IN_STATE(WAIT_WPS)) {
+            return true;
+        }
+        if (FSM_IS_IN_STATE(OPERATIONAL) &&
+            m_backhaul_steering_bssid != beerocks::net::network_utils::ZERO_MAC) {
+
+            LOG(DEBUG)
+                << "Received scan failed while a steering bssid is set. Scheduling another scan";
+            return retry_steer_scan();
+        }
+
+    } break;
+
     case Event::ScanResults: {
         if (FSM_IS_IN_STATE(WAIT_WPS)) {
             return true;
@@ -2323,17 +2412,78 @@ bool BackhaulManager::hal_event_handler(bwl::base_wlan_hal::hal_event_ptr_t even
 
             LOG(DEBUG) << "Received scan results while a steering bssid is set.";
 
+            if (iface != m_backhaul_steering_iface) {
+                LOG(DEBUG) << "Scan results are for iface " << iface << ", but steering iface is "
+                           << m_backhaul_steering_iface << ", ignoring event";
+                return true;
+            }
+
+            auto db        = AgentDB::get();
+            auto iface_hal = get_wireless_hal(m_backhaul_steering_iface);
+            if (!iface_hal) {
+                LOG(ERROR) << "Couldn't get HAL for iface " << m_backhaul_steering_iface;
+                return false;
+            }
+
             auto active_hal = get_wireless_hal();
             if (!active_hal) {
                 LOG(ERROR) << "Couldn't get active HAL";
                 return false;
             }
 
+            // Scanning can sometimes fail to discover the target BSSID. It
+            // makes sense to retry it before trying to commit and/or try doing
+            // the impossible.
+            std::vector<bwl::sScanResult> bsses;
+            const int bsses_count =
+                iface_hal->get_scan_results(db->device_conf.back_radio.ssid, bsses);
+            const bool bssid_found =
+                std::find_if(bsses.begin(), bsses.end(), [&](const bwl::sScanResult &bss) {
+                    return m_backhaul_steering_bssid == bss.bssid;
+                }) != bsses.end();
+
+            if (!bssid_found) {
+                LOG(WARNING) << "BSSID " << m_backhaul_steering_bssid
+                             << " not found in scan results (count=" << bsses_count << ")"
+                             << ". Scheduling another scan.";
+                retry_steer_scan();
+                return false;
+            }
+
             LOG(DEBUG) << "Steering to BSSID " << m_backhaul_steering_bssid
                        << ", channel=" << m_backhaul_steering_channel.first
                        << ", freq type=" << m_backhaul_steering_channel.second;
-            auto associate =
-                active_hal->roam(m_backhaul_steering_bssid, m_backhaul_steering_channel);
+
+            bool associate = false;
+
+            // FIXME: This should move the Radio to the new channel first, if necessary, with CSA
+
+            const bool different_radio_switch = (active_hal != iface_hal);
+            if (different_radio_switch) {
+                LOG(DEBUG) << "Steering requires a radio switch"
+                           << " from iface " << active_hal->get_iface_name() << " to iface "
+                           << iface_hal->get_iface_name();
+
+                // FIXME: This could probably become more fancy with
+                // make-before-break orchestration. For now, it's
+                // simple break-and-try-to-make.
+                active_hal->disconnect();
+                db->backhaul.selected_iface_name = m_backhaul_steering_iface;
+
+                // FIXME: Is this properly going to do CSA of the
+                // local APs to the new channel ,or will it stop-start
+                // then? It should do CSA preferably.
+                associate = iface_hal->connect(db->device_conf.back_radio.ssid,
+                                               db->device_conf.back_radio.pass,
+                                               db->device_conf.back_radio.security_type,
+                                               db->device_conf.back_radio.mem_only_psk,
+                                               tlvf::mac_to_string(m_backhaul_steering_bssid),
+                                               m_backhaul_steering_channel, false);
+            } else {
+                associate =
+                    active_hal->roam(m_backhaul_steering_bssid, m_backhaul_steering_channel);
+            }
+
             if (!associate) {
                 LOG(ERROR) << "Couldn't associate active HAL with bssid: "
                            << m_backhaul_steering_bssid;
@@ -2348,7 +2498,6 @@ bool BackhaulManager::hal_event_handler(bwl::base_wlan_hal::hal_event_ptr_t even
                     return false;
                 }
 
-                auto db = AgentDB::get();
                 send_cmdu_to_broker(cmdu_tx, db->controller_info.bridge_mac, db->bridge.mac);
 
                 // Steering operation has failed so cancel it to avoid sending a second reply when
@@ -2485,7 +2634,14 @@ bool BackhaulManager::select_bssid()
             auto bssid = tlvf::mac_to_string(scan_result.bssid);
             LOG(DEBUG) << "select_bssid: bssid = " << bssid
                        << ", channel = " << int(scan_result.channel) << " iface = " << iface
+                       << ", ssid = " << scan_result.ssid << "(len=" << scan_result.ssid.length()
+                       << ")"
                        << ", rssi=" << int(scan_result.rssi);
+
+            if (scan_result.ssid != db->device_conf.back_radio.ssid) {
+                LOG(DEBUG) << "ssid mismatch, skipping";
+                continue;
+            }
 
             auto ap_blacklist_it = ap_blacklist.find(bssid);
             if (ap_blacklist_it != ap_blacklist.end()) {
@@ -2832,9 +2988,58 @@ bool BackhaulManager::handle_backhaul_steering_request(ieee1905_1::CmduMessageRx
     LOG(DEBUG) << "Sending ACK message to the originator, mid=" << std::hex << mid;
     send_cmdu_to_broker(cmdu_tx, db->controller_info.bridge_mac, db->bridge.mac);
 
+    auto sta_addr   = bh_sta_steering_req->backhaul_station_mac();
     auto channel    = bh_sta_steering_req->target_channel_number();
     auto oper_class = bh_sta_steering_req->operating_class();
     auto bssid      = bh_sta_steering_req->target_bssid();
+
+    const auto sta_iface_it = std::find_if(
+        m_radios_info.begin(), m_radios_info.end(),
+        [&sta_addr](const auto &radio_info) { return radio_info->radio_mac == sta_addr; });
+    if (sta_iface_it == m_radios_info.end()) {
+        LOG(WARNING) << "Unable to steer to BSSID " << bssid << ": No radio found for STA address "
+                     << sta_addr;
+
+        auto response = create_backhaul_steering_response(
+            wfa_map::tlvErrorCode::eReasonCode::CLIENT_CAPABILITY_REPORT_UNSPECIFIED_FAILURE,
+            bssid);
+
+        if (!response) {
+            LOG(ERROR) << "Failed to build Backhaul Steering Response message.";
+            return false;
+        }
+
+        send_cmdu_to_broker(cmdu_tx, db->controller_info.bridge_mac, db->bridge.mac);
+        return false;
+    }
+    const std::string sta_iface = sta_iface_it->get()->sta_iface;
+
+    LOG(DEBUG) << "Backhaul Steering Request parameters: "
+               << " STA MAC=" << sta_addr << " BSSID=" << bssid
+               << " Operating Class=" << int(oper_class) << " Channel=" << int(channel)
+               << " Current STA iface=" << db->backhaul.selected_iface_name
+               << " Next STA iface=" << sta_iface;
+
+    // The new BSS may have been requested on a different STA interface than
+    // the currently used one. Backhaul switch is driven by a scan completion,
+    // so schedule the scan on the target STA interface.
+    auto iface_hal = get_wireless_hal(sta_iface);
+    if (!iface_hal) {
+        LOG(WARNING) << "Unable to steer to BSSID " << bssid << ": No radio found for STA address "
+                     << sta_addr;
+
+        auto response = create_backhaul_steering_response(
+            wfa_map::tlvErrorCode::eReasonCode::CLIENT_CAPABILITY_REPORT_UNSPECIFIED_FAILURE,
+            bssid);
+
+        if (!response) {
+            LOG(ERROR) << "Failed to build Backhaul Steering Response message.";
+            return false;
+        }
+
+        send_cmdu_to_broker(cmdu_tx, db->controller_info.bridge_mac, db->bridge.mac);
+        return false;
+    }
 
     auto is_valid_channel = son::wireless_utils::is_channel_in_operating_class(oper_class, channel);
 
@@ -2900,7 +3105,7 @@ bool BackhaulManager::handle_backhaul_steering_request(ieee1905_1::CmduMessageRx
     // Backhaul Steering Response message with "error" result code if this function fails nor return
     // false, just log a warning and let the execution continue. If we do not steer after the
     // timeout elapses, a response will anyway be sent to the controller.
-    auto scan_result = active_hal->scan_bss(bssid, channel, freq_type);
+    auto scan_result = iface_hal->scan_bss(bssid, channel, freq_type);
     if (!scan_result) {
         LOG(WARNING) << "Failed to scan for the target BSSID: " << bssid << " on channel "
                      << channel << ".";
@@ -2918,6 +3123,7 @@ bool BackhaulManager::handle_backhaul_steering_request(ieee1905_1::CmduMessageRx
     // We should only send a Backhaul Steering Response message with "success" result code if we
     // succeed to associate with the specified BSSID within 10 seconds.
     // Set the channel and BSSID of the target BSS so we can use them later.
+    m_backhaul_steering_iface   = sta_iface;
     m_backhaul_steering_bssid   = bssid;
     m_backhaul_steering_channel = {channel, freq_type};
 
@@ -3016,6 +3222,10 @@ void BackhaulManager::cancel_backhaul_steering_operation()
     m_backhaul_steering_channel = {0, eFreqType::FREQ_UNKNOWN};
 
     m_timer_manager->remove_timer(m_backhaul_steering_timer);
+
+    if (m_backhaul_steering_scan_retry_timer != beerocks::net::FileDescriptor::invalid_descriptor) {
+        m_timer_manager->remove_timer(m_backhaul_steering_scan_retry_timer);
+    }
 }
 
 std::string BackhaulManager::freq_to_radio_mac(eFreqType freq) const
@@ -3120,6 +3330,32 @@ bool BackhaulManager::start_wps_pbc_ep_freq(eFreqType freq)
     LOG(WARNING) << "WPS PBC: no fronthaul BSS accepted PBC in the radio: " << radio_mac;
 
     return false;
+}
+
+bool BackhaulManager::reconnect()
+{
+    LOG(INFO) << "Reconnecting to backhaul SSID";
+
+    // FIXME: How should this behave when dearing with Ethernet backhaul?
+    auto active_hal = get_wireless_hal();
+    if (!active_hal) {
+        LOG(ERROR) << "Couldn't get active HAL";
+        return false;
+    }
+
+    const auto channel      = std::make_pair(0, eFreqType::FREQ_UNKNOWN);
+    const std::string bssid = "";
+    auto db                 = AgentDB::get();
+    const bool ok =
+        active_hal->connect(db->device_conf.back_radio.ssid, db->device_conf.back_radio.pass,
+                            db->device_conf.back_radio.security_type,
+                            db->device_conf.back_radio.mem_only_psk, bssid, channel, false);
+    if (!ok) {
+        LOG(ERROR) << "Failed to connect to SSID: " << db->device_conf.back_radio.ssid;
+        return false;
+    }
+
+    return true;
 }
 
 bool BackhaulManager::initiate_wps_pbc_auto()

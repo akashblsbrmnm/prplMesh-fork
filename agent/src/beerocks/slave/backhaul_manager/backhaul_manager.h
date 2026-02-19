@@ -154,6 +154,16 @@ public:
     bool initiate_wps_pbc_auto();
 
     /**
+     * @brief Reconnects the backhaul STA to the BSSID implied by AgentDB.
+     *
+     * This function is mostly intended to be used as a callback proxy whenever
+     * AgentDB configuration revolving backhaul has changed.
+     *
+     * @return true on success, false on failure.
+     */
+    bool reconnect();
+
+    /**
      * @brief Triggers WPS PBC (backhaul STA) on provided frequency
      *
      * @param freq frequency on which WPS PBC will be triggerd
@@ -288,6 +298,7 @@ private:
     bool select_bssid();
     void platform_notify_error(bpl::eErrorCode code, const std::string &error_data);
     bool send_slaves_enable();
+    bool retry_steer_scan();
 
     /**
      * @brief Tears down all VAPs in all radios.
@@ -493,6 +504,12 @@ public:
 
 private:
     /**
+     * The interface name of the currently used backhaul connection.
+     * Empty string if no backhaul is connected.
+     */
+    std::string m_backhaul_steering_iface = "";
+
+    /**
      * The BSSID of the target BSS in an ongoing backhaul steering operation.
      * Empty MAC address if no steering operation is in progress.
      */
@@ -508,6 +525,11 @@ private:
      * File descriptor of the timer to check if a backhaul steering request timed out.
      */
     int m_backhaul_steering_timer = beerocks::net::FileDescriptor::invalid_descriptor;
+
+    /**
+     * File descriptor of the timer to retry backhaul steering scan.
+      */
+    int m_backhaul_steering_scan_retry_timer = beerocks::net::FileDescriptor::invalid_descriptor;
 
     /*
  * State Machines

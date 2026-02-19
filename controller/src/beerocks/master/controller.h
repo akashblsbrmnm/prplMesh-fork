@@ -118,6 +118,20 @@ public:
                           const std::string &sta_mac, const std::string &target_bssid);
 
     /**
+     * @brief Send Backhaul Steering Request on NBAPI RPC.
+     *
+     * @param al_mac Mac address of the Agent.
+     * @param backhaul_sta_mac Mac address of the backhaul STA or bSTA MLD.
+     * @param target_bssid Target BSSID.
+     * @param target_op_class Target operating class.
+     * @param target_channel Target channel.
+     * @return True if backhaul steering request sent successfully, false otherwise.
+     */
+    bool send_backhaul_steering_request(const sMacAddr &al_mac, const sMacAddr &backhaul_sta_mac,
+                                        const sMacAddr &target_bssid, const uint8_t target_op_class,
+                                        const uint8_t target_channel);
+
+    /**
      * @brief Trigger channel scan initiated by NBAPI.
      *
      * @param ruid ruid of radio for wich scan requested.
@@ -313,6 +327,17 @@ public:
      * */
     bool reconfig_bstamld(const sMacAddr &al_mac, const sMacAddr &mld_mac, const sMacAddr &ruid,
                           bool add_link);
+
+    using SteeringResponseCb = std::function<void(const sMacAddr &al, const sMacAddr &bsta,
+                                                  const sMacAddr &bssid, bool success)>;
+
+    /**
+     * @brief Sets the steering response callback function.
+     *
+     * @param cb Callback function to be set.
+     * @return The previous callback function, or nullptr if none was present.
+     */
+    SteeringResponseCb set_steering_response_cb(SteeringResponseCb cb);
 
 private:
     /**
@@ -832,6 +857,11 @@ private:
      * Broker client to exchange CMDU messages with broker server running in transport process.
      */
     std::shared_ptr<beerocks::btl::BrokerClient> m_broker_client;
+
+    /**
+     * Callback function to be called when a steering response message is received.
+     */
+    SteeringResponseCb m_steering_response_cb;
 
     /**
      * @brief sends a message of type UNASSOCIATED_STA_LINK_METRICS_QUERY_MESSAGE, it contains list/ddata of unassociated stations 
