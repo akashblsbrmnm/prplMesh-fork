@@ -236,7 +236,7 @@ class TurrisRdkb(GenericDevice):
 
             shell.sendline("run mmcboot")
             shell.expect(["TurrisOmnia-GW login", pexpect.TIMEOUT])
-            time.sleep(30)
+            time.sleep(80)
 
             # Set ip to erouter0 to disable some error messages
             # This causes the CcspPandMSsp process to not interrupt the configuration after flashing
