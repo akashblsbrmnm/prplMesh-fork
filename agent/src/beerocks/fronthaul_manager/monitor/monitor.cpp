@@ -1030,7 +1030,8 @@ bool Monitor::update_ap_stats()
         auto vap_node = mon_db.vap_get_by_id(vap_id);
 
         // Break if there are no more available VAPs
-        if (!vap_node) {
+        if (!vap_node || vap_node->get_mac() == net::network_utils::ZERO_MAC_STRING ||
+            vap_node->get_mac().empty()) {
             continue;
         }
 
@@ -1038,8 +1039,8 @@ bool Monitor::update_ap_stats()
 
         // Update the stats
         if (!mon_wlan_hal->update_vap_stats(vap_node->get_iface(), vap_stats.hal_stats)) {
-            LOG(ERROR) << "Failed updating VAP statistics!";
-            return false;
+            LOG(ERROR) << "Failed updating VAP statistics for iface=" << vap_node->get_iface();
+            continue;
         }
 
         /**
