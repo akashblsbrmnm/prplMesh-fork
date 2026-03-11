@@ -14,6 +14,8 @@
 #include <mapf/common/logger.h>
 
 #include "../bpl_config_service.h"
+#include "ambiorix.h"
+#include "ambiorix_client.h"
 #include "ambiorix_variant.h"
 
 namespace beerocks {
@@ -41,7 +43,7 @@ bool read_config_param_via_common_bus(const std::string &object_path, const std:
         return false;
     }
 
-    return obj->read_child<>(value, name);
+    return obj->read_child(value, name);
 }
 
 template <typename T>

@@ -78,8 +78,8 @@ bool bpl_cfg_get_wifi_radio_name(int radio_index, std::string &radio_name)
         return false;
     }
 
-    auto obj =
-        client->get_object(wbapi_utils::search_path_radio() + std::to_string(radio_index) + ".");
+    auto obj = client->get_object(wbapi::wbapi_utils::search_path_radio() +
+                                  std::to_string(radio_index) + ".");
     if (!obj) {
         return false;
     }
@@ -99,8 +99,8 @@ bool bpl_cfg_get_wifi_radio_temperature(int radio_index, uint8_t &radio_temperat
         return false;
     }
 
-    auto obj = client->get_object(wbapi_utils::search_path_radio() + std::to_string(radio_index) +
-                                  ".Stats.");
+    auto obj = client->get_object(wbapi::wbapi_utils::search_path_radio() +
+                                  std::to_string(radio_index) + ".Stats.");
     if (!obj) {
         return false;
     }
@@ -118,7 +118,8 @@ bool bpl_cfg_get_wifi_radio_supported_standards(const std::string &iface_name,
     }
 
     std::string radio_path;
-    if (!client->resolve_path(wbapi_utils::search_path_radio_by_iface(iface_name), radio_path)) {
+    if (!client->resolve_path(wbapi::wbapi_utils::search_path_radio_by_iface(iface_name),
+                              radio_path)) {
         return false;
     }
 
@@ -423,8 +424,7 @@ bool cfg_set_optimal_path_prefer_signal_strenght(bool optimal_path_prefer_signal
 
 bool cfg_get_diagnostics_measurements(bool &diagnostics_measurements)
 {
-    return read_controller_config_param("OptimalPathPreferSignalStrenght",
-                                        diagnostics_measurements);
+    return read_controller_config_param("DiagnosticsMeasurements", diagnostics_measurements);
 }
 
 bool cfg_set_diagnostics_measurements(bool diagnostics_measurements)
@@ -503,7 +503,7 @@ bool cfg_set_link_metrics_request_interval(std::chrono::seconds &link_metrics_re
 bool cfg_get_link_metrics_request_interval(std::chrono::seconds &link_metrics_request_interval_sec)
 {
     int64_t interval_sec = 0;
-    if (read_controller_config_param("LinkMetricsRequestIntervalSec", interval_sec)) {
+    if (!read_controller_config_param("LinkMetricsRequestIntervalSec", interval_sec)) {
         return false;
     }
 

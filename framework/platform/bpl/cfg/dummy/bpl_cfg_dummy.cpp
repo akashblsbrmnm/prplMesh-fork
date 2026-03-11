@@ -28,26 +28,6 @@
 namespace beerocks {
 namespace bpl {
 
-bool bpl_cfg_get_agent_mac(std::string &agent_mac) { return false; }
-
-bool bpl_cfg_get_airties_cloud_credentials(std::string &client_id, std::string &client_secret)
-{
-    return false;
-}
-
-bool bpl_cfg_get_wifi_radio_name(int radio_index, std::string &radio_name) { return false; }
-
-bool bpl_cfg_get_wifi_radio_temperature(int radio_index, uint8_t &radio_temperature)
-{
-    return false;
-}
-
-bool bpl_cfg_get_wifi_radio_supported_standards(const std::string &iface_name,
-                                                std::string &supported_standards)
-{
-    return false;
-}
-
 /*
  * This function is to fetch data from DeviceInfo. 
  * data model. This file is used for legacy platforms.

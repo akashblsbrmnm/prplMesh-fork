@@ -19,7 +19,7 @@
 namespace beerocks {
 namespace bpl {
 
-static AmbiorixClient &common_client()
+static wbapi::AmbiorixClient &common_client()
 {
     auto *client = BplConfigService::instance().common_client();
     LOG_IF(!client, FATAL) << "BPL common Ambiorix client is not initialized";
