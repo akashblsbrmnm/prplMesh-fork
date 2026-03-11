@@ -51,4 +51,3 @@ void BplConfigService::shutdown()
 
 } // namespace bpl
 } // namespace beerocks
-

@@ -46,22 +46,22 @@ namespace bpl {
 
 static AmbiorixVariantSmartPtr bpl_cfg_get_wifi_ssid_object(const std::string &iface)
 {
-    return m_ambiorix_cl.get_object(wbapi_utils::search_path_ssid_by_iface(iface));
+    return m_direct_cl.get_object(wbapi_utils::search_path_ssid_by_iface(iface));
 }
 
 static AmbiorixVariantSmartPtr bpl_cfg_get_wifi_radio_object(const std::string &rad_iface)
 {
-    return m_ambiorix_cl.get_object(wbapi_utils::search_path_radio_by_iface(rad_iface));
+    return m_direct_cl.get_object(wbapi_utils::search_path_radio_by_iface(rad_iface));
 }
 
 static AmbiorixVariantSmartPtr bpl_cfg_get_wifi_radio_object(const AmbiorixVariant &ap_obj)
 {
-    return m_ambiorix_cl.get_object(wbapi_utils::get_path_radio_reference(ap_obj));
+    return m_direct_cl.get_object(wbapi_utils::get_path_radio_reference(ap_obj));
 }
 
 static AmbiorixVariantSmartPtr bpl_cfg_get_wifi_security_object(const std::string &iface)
 {
-    return m_ambiorix_cl.get_object(wbapi_utils::search_path_ap_by_iface(iface) + "Security.");
+    return m_direct_cl.get_object(wbapi_utils::search_path_ap_by_iface(iface) + "Security.");
 }
 
 int cfg_get_all_prplmesh_wifi_interfaces(BPL_WLAN_IFACE *interfaces, int *num_of_interfaces)
@@ -84,8 +84,8 @@ int cfg_get_all_prplmesh_wifi_interfaces(BPL_WLAN_IFACE *interfaces, int *num_of
     int interfaces_count = 0;
 
     // pwhm dm path: WiFi.Radio.*
-    auto radios = m_ambiorix_cl.get_object_multi<AmbiorixVariantMapSmartPtr>(
-        wbapi_utils::search_path_radio());
+    auto radios =
+        m_direct_cl.get_object_multi<AmbiorixVariantMapSmartPtr>(wbapi_utils::search_path_radio());
     if (radios) {
         for (auto const &it : *radios) {
             auto &radio = it.second;
@@ -155,7 +155,7 @@ int cfg_get_wifi_params(const std::string &iface, struct BPL_WLAN_PARAMS *wlan_p
 bool bpl_cfg_get_wireless_settings(std::list<son::wireless_utils::sBssInfoConf> &wireless_settings)
 {
     auto aps =
-        m_ambiorix_cl.get_object_multi<AmbiorixVariantMapSmartPtr>(wbapi_utils::search_path_ap());
+        m_direct_cl.get_object_multi<AmbiorixVariantMapSmartPtr>(wbapi_utils::search_path_ap());
     if (!aps) {
         return false;
     }
@@ -285,26 +285,26 @@ bool bpl_cfg_get_mld_info_config(const std::string &ssid, int8_t mld_id,
     mld_info_config.emlmr = true;
 
     std::string apmld_path;
-    m_ambiorix_cl.resolve_path(wbapi_utils::search_path_apmld_by_mldid(mld_id), apmld_path);
+    m_direct_cl.resolve_path(wbapi_utils::search_path_apmld_by_mldid(mld_id), apmld_path);
     if (apmld_path.empty()) {
         LOG(ERROR) << "Failed to resolve path of APMLD with MLDID of " << (int)mld_id
                    << ", using default values instead";
         return true;
     }
 
-    if (!m_ambiorix_cl.get_param(mld_info_config.str, apmld_path, "APMLDConfig.STREnabled")) {
+    if (!m_direct_cl.get_param(mld_info_config.str, apmld_path, "APMLDConfig.STREnabled")) {
         LOG(ERROR) << "Failed to read " << apmld_path << "APMLDConfig.STREnabled";
     }
 
-    if (!m_ambiorix_cl.get_param(mld_info_config.nstr, apmld_path, "APMLDConfig.NSTREnabled")) {
+    if (!m_direct_cl.get_param(mld_info_config.nstr, apmld_path, "APMLDConfig.NSTREnabled")) {
         LOG(ERROR) << "Failed to read " << apmld_path << "APMLDConfig.NSTREnabled";
     }
 
-    if (!m_ambiorix_cl.get_param(mld_info_config.emlsr, apmld_path, "APMLDConfig.EMLSREnabled")) {
+    if (!m_direct_cl.get_param(mld_info_config.emlsr, apmld_path, "APMLDConfig.EMLSREnabled")) {
         LOG(ERROR) << "Failed to read " << apmld_path << "APMLDConfig.EMLSREnabled";
     }
 
-    if (!m_ambiorix_cl.get_param(mld_info_config.emlmr, apmld_path, "APMLDConfig.EMLMREnabled")) {
+    if (!m_direct_cl.get_param(mld_info_config.emlmr, apmld_path, "APMLDConfig.EMLMREnabled")) {
         LOG(ERROR) << "Failed to read " << apmld_path << "APMLDConfig.EMLMREnabled";
     }
 
@@ -317,7 +317,7 @@ bool bpl_cfg_set_wifi_credentials(const std::string &iface,
     std::string wifi_ssid_path = wbapi_utils::search_path_ssid_by_iface(iface);
     AmbiorixVariant new_obj(AMXC_VAR_ID_HTABLE);
     new_obj.add_child("SSID", configuration.ssid);
-    bool ret = m_ambiorix_cl.update_object(wifi_ssid_path, new_obj);
+    bool ret = m_direct_cl.update_object(wifi_ssid_path, new_obj);
 
     // update WiFi.SSID.iface. object
     if (!ret) {
@@ -333,7 +333,7 @@ bool bpl_cfg_set_wifi_credentials(const std::string &iface,
     new_obj.add_child("ModeEnabled", security_mode);
     new_obj.add_child("EncryptionMode", encryption_type);
     new_obj.add_child("KeyPassPhrase", configuration.network_key);
-    ret = m_ambiorix_cl.update_object(wifi_ap_sec_path, new_obj);
+    ret = m_direct_cl.update_object(wifi_ap_sec_path, new_obj);
 
     // update WiFi.AccessPoint.iface.Security. object
     if (!ret) {
@@ -358,13 +358,13 @@ int cfg_get_sta_iface(const std::string &iface, std::string &sta_iface)
 {
     // Get the current radio reference for the given iface
     std::string radio_path;
-    if (!m_ambiorix_cl.resolve_path(wbapi_utils::search_path_radio_by_iface(iface), radio_path)) {
+    if (!m_direct_cl.resolve_path(wbapi_utils::search_path_radio_by_iface(iface), radio_path)) {
         return RETURN_ERR;
     }
 
     // Find the endpoint that its radioreference is the current one
     auto result =
-        m_ambiorix_cl.get_object_multi<AmbiorixVariantMapSmartPtr>(wbapi_utils::search_path_ep());
+        m_direct_cl.get_object_multi<AmbiorixVariantMapSmartPtr>(wbapi_utils::search_path_ep());
     if (!result) {
         return false;
     }
@@ -372,8 +372,7 @@ int cfg_get_sta_iface(const std::string &iface, std::string &sta_iface)
     for (auto &it : *result) {
         auto &ep = it.second;
         if ((ep.empty()) ||
-            !(m_ambiorix_cl.resolve_path(wbapi_utils::get_path_radio_reference(ep),
-                                         ep_radio_path)) ||
+            !(m_direct_cl.resolve_path(wbapi_utils::get_path_radio_reference(ep), ep_radio_path)) ||
             (ep_radio_path != radio_path) || !(ep.read_child(sta_iface, "IntfName"))) {
             continue;
         }
@@ -389,12 +388,11 @@ int cfg_get_sta_iface(const std::string &iface, std::string &sta_iface)
 void cfg_wifi_reset_wps_credentials()
 {
     std::vector<std::string> ambiorix_paths;
-    m_ambiorix_cl.resolve_path_multi(wbapi_utils::search_path_ep_all() + "Profile.*",
-                                     ambiorix_paths);
+    m_direct_cl.resolve_path_multi(wbapi_utils::search_path_ep_all() + "Profile.*", ambiorix_paths);
     // remove all profiles
     for (const auto &path : ambiorix_paths) {
         LOG(DEBUG) << "remove " << path;
-        m_ambiorix_cl.remove_instance(path, 0); // second argument is ignored
+        m_direct_cl.remove_instance(path, 0); // second argument is ignored
     }
     LOG(INFO) << "reset wps credentials";
 }

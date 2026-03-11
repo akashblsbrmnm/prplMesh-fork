@@ -33,4 +33,3 @@ private:
 } // namespace beerocks
 
 #endif // _BPL_CONFIG_SERVICE_H_
-

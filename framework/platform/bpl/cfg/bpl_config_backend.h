@@ -23,4 +23,3 @@ public:
 } // namespace beerocks
 
 #endif // _BPL_CONFIG_BACKEND_H_
-
