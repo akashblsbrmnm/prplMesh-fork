@@ -21,6 +21,28 @@ namespace bpl {
 constexpr const char *CONTROLLER_CONFIG_PATH = CONTROLLER_ROOT_DM ".Configuration";
 constexpr const char *AGENT_CONFIG_PATH      = AGENT_ROOT_DM ".Configuration";
 
+template <typename T>
+bool read_config_param_via_common_bus(const std::string &object_path, const std::string &name,
+                                      T &value)
+{
+    auto *client = BplConfigService::instance().common_client();
+    if (!client) {
+        return false;
+    }
+
+    std::string path = object_path;
+    if (path.empty() || path.back() != '.') {
+        path.push_back('.');
+    }
+
+    auto obj = client->get_object(path);
+    if (!obj) {
+        return false;
+    }
+
+    return obj->read_child<>(value, name);
+}
+
 template <typename T> bool set_controller_config_param(const std::string &name, const T &value)
 {
     auto dm = BplConfigService::instance().nbapi_dm();
@@ -35,7 +57,7 @@ template <typename T> bool set_agent_config_param(const std::string &name, const
 {
     auto dm = BplConfigService::instance().nbapi_dm();
     if (!dm) {
-        MAPF_ERR("set_agent_config_param: " + name + " | controller DM does not exist");
+        MAPF_ERR("set_agent_config_param: " + name + " | agent DM does not exist");
         return false;
     }
     return dm->set(AGENT_CONFIG_PATH, name, value);
@@ -44,21 +66,37 @@ template <typename T> bool set_agent_config_param(const std::string &name, const
 template <typename T> bool read_controller_config_param(const std::string &name, T &value)
 {
     auto dm = BplConfigService::instance().nbapi_dm();
-    if (!dm) {
-        MAPF_ERR("read_controller_config_param: " + name + " | agent DM does not exist");
-        return false;
+    if (dm && dm->read_param(CONTROLLER_CONFIG_PATH, name, &value)) {
+        return true;
     }
-    return dm->read_param(CONTROLLER_CONFIG_PATH, name, &value);
+
+    // Cross-process read path: if local NBAPI DM is unavailable OR does not expose this object,
+    // read via common WBAPI bus.
+    if (read_config_param_via_common_bus(CONTROLLER_CONFIG_PATH, name, value)) {
+        return true;
+    }
+
+    MAPF_ERR("read_controller_config_param: " + name +
+             " | neither local NBAPI DM nor common WBAPI DM is available");
+    return false;
 }
 
 template <typename T> bool read_agent_config_param(const std::string &name, T &value)
 {
     auto dm = BplConfigService::instance().nbapi_dm();
-    if (!dm) {
-        MAPF_ERR("read_agent_config_param: " + name + " | agent DM does not exist");
-        return false;
+    if (dm && dm->read_param(AGENT_CONFIG_PATH, name, &value)) {
+        return true;
     }
-    return dm->read_param(AGENT_CONFIG_PATH, name, &value);
+
+    // Cross-process read path: if local NBAPI DM is unavailable OR does not expose this object,
+    // read via common WBAPI bus.
+    if (read_config_param_via_common_bus(AGENT_CONFIG_PATH, name, value)) {
+        return true;
+    }
+
+    MAPF_ERR("read_agent_config_param: " + name +
+             " | neither local NBAPI DM nor common WBAPI DM is available");
+    return false;
 }
 
 } // namespace bpl
