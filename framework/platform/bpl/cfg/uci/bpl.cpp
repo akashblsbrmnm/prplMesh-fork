@@ -7,8 +7,12 @@
  */
 
 #include <bpl/bpl.h>
+#include <memory>
 
 #include <mapf/common/logger.h>
+
+#include "../bpl_config_backend.h"
+#include "../bpl_config_service.h"
 
 //////////////////////////////////////////////////////////////////////////////
 /////////////////////////////// Implementation ///////////////////////////////
@@ -17,18 +21,30 @@
 namespace beerocks {
 namespace bpl {
 
+class BplConfigBackendUci : public BplConfigBackend {
+public:
+    int init() override
+    {
+        // Do nothing
+        return 0;
+    }
+
+    void shutdown() override
+    {
+        // Do nothing
+    }
+};
+
 int bpl_init()
 {
-    // Do nothing
-    return 0;
+    auto &cfg_service = BplConfigService::instance();
+    cfg_service.set_backend(std::make_unique<BplConfigBackendUci>());
+    return cfg_service.init();
 }
 
 void set_ambiorix_impl_ptr(const std::shared_ptr<beerocks::nbapi::Ambiorix> &ptr) {}
 
-void bpl_close()
-{
-    // Do nothing
-}
+void bpl_close() { BplConfigService::instance().shutdown(); }
 
 } // namespace bpl
 } // namespace beerocks
