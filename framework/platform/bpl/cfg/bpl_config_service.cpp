@@ -49,5 +49,29 @@ void BplConfigService::shutdown()
     m_initialized = false;
 }
 
+wbapi::AmbiorixClient *BplConfigService::direct_client()
+{
+    if (!m_backend) {
+        return nullptr;
+    }
+    return m_backend->direct_client();
+}
+
+wbapi::AmbiorixClient *BplConfigService::common_client()
+{
+    if (!m_backend) {
+        return nullptr;
+    }
+    return m_backend->common_client();
+}
+
+std::shared_ptr<nbapi::Ambiorix> BplConfigService::nbapi_dm()
+{
+    if (!m_backend) {
+        return {};
+    }
+    return m_backend->nbapi_dm();
+}
+
 } // namespace bpl
 } // namespace beerocks

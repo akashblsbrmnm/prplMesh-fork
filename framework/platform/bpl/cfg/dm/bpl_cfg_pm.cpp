@@ -6,6 +6,7 @@
  * See LICENSE file for more details.
  */
 
+#include "../bpl_config_service.h"
 #include "bpl_cfg_amx_helper.h"
 
 #include <bpl/bpl_cfg.h>
@@ -17,6 +18,13 @@
 
 namespace beerocks {
 namespace bpl {
+
+static AmbiorixClient &common_client()
+{
+    auto *client = BplConfigService::instance().common_client();
+    LOG_IF(!client, FATAL) << "BPL common Ambiorix client is not initialized";
+    return *client;
+}
 
 int cfg_get_management_mode()
 {
@@ -47,7 +55,7 @@ int cfg_get_management_mode()
 
 int cfg_get_management_mode_process_manager(std::string &mode)
 {
-    auto config_obj = m_common_cl.get_object(PROCESS_MANAGER_DM_PATH ".");
+    auto config_obj = common_client().get_object(PROCESS_MANAGER_DM_PATH ".");
     if (!config_obj)
         return RETURN_ERR;
     else if (!config_obj->read_child(mode, "ManagementMode"))
@@ -75,7 +83,7 @@ int cfg_get_management_mode(std::string &mode)
 
 int cfg_get_certification_mode_process_manager(int &certification_mode)
 {
-    auto pm_obj = m_common_cl.get_object(PROCESS_MANAGER_DM_PATH ".");
+    auto pm_obj = common_client().get_object(PROCESS_MANAGER_DM_PATH ".");
     if (!pm_obj)
         return RETURN_ERR;
     else if (!pm_obj->read_child(certification_mode, "CertificationMode"))

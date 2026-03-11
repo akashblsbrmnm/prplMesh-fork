@@ -47,6 +47,10 @@ public:
             amb_ptr.reset();
         }
     }
+
+    wbapi::AmbiorixClient *direct_client() override { return &m_direct_cl; }
+    wbapi::AmbiorixClient *common_client() override { return &m_common_cl; }
+    std::shared_ptr<nbapi::Ambiorix> nbapi_dm() override { return amb_ptr; }
 };
 
 int bpl_init()

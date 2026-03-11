@@ -12,6 +12,15 @@
 #include <memory>
 
 namespace beerocks {
+namespace nbapi {
+class Ambiorix;
+}
+namespace wbapi {
+class AmbiorixClient;
+}
+} // namespace beerocks
+
+namespace beerocks {
 namespace bpl {
 
 class BplConfigBackend;
@@ -23,6 +32,9 @@ public:
     void set_backend(std::unique_ptr<BplConfigBackend> backend);
     int init();
     void shutdown();
+    wbapi::AmbiorixClient *direct_client();
+    wbapi::AmbiorixClient *common_client();
+    std::shared_ptr<nbapi::Ambiorix> nbapi_dm();
 
 private:
     std::unique_ptr<BplConfigBackend> m_backend;

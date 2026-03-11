@@ -9,6 +9,17 @@
 #ifndef _BPL_CONFIG_BACKEND_H_
 #define _BPL_CONFIG_BACKEND_H_
 
+#include <memory>
+
+namespace beerocks {
+namespace nbapi {
+class Ambiorix;
+}
+namespace wbapi {
+class AmbiorixClient;
+}
+} // namespace beerocks
+
 namespace beerocks {
 namespace bpl {
 
@@ -17,6 +28,10 @@ public:
     virtual ~BplConfigBackend() = default;
     virtual int init()          = 0;
     virtual void shutdown()     = 0;
+
+    virtual wbapi::AmbiorixClient *direct_client() { return nullptr; }
+    virtual wbapi::AmbiorixClient *common_client() { return nullptr; }
+    virtual std::shared_ptr<nbapi::Ambiorix> nbapi_dm() { return {}; }
 };
 
 } // namespace bpl
