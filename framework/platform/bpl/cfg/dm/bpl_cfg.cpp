@@ -15,9 +15,120 @@
 #include <bcl/beerocks_os_utils.h>
 
 #include "bpl_cfg_pwhm.h"
+#include "wbapi_utils.h"
 
 namespace beerocks {
 namespace bpl {
+
+static wbapi::AmbiorixClient *direct_client()
+{
+    return BplConfigService::instance().direct_client();
+}
+
+static wbapi::AmbiorixClient *common_client()
+{
+    return BplConfigService::instance().common_client();
+}
+
+bool bpl_cfg_get_agent_mac(std::string &agent_mac)
+{
+    auto *client = common_client();
+    if (!client) {
+        LOG(ERROR) << "Common DM client is not initialized";
+        return false;
+    }
+
+    auto obj = client->get_object(std::string(AGENT_ROOT_DM) + ".Info.");
+    if (!obj) {
+        LOG(ERROR) << "Failed to get agent info object via common bus";
+        return false;
+    }
+
+    return obj->read_child<>(agent_mac, "MACAddress");
+}
+
+bool bpl_cfg_get_airties_cloud_credentials(std::string &client_id, std::string &client_secret)
+{
+    auto *client = common_client();
+    if (!client) {
+        LOG(ERROR) << "Common DM client is not initialized";
+        return false;
+    }
+
+    auto obj = client->get_object("X_AIRTIES_Obj.CloudComm.");
+    if (!obj) {
+        LOG(ERROR) << "Failed to get X_AIRTIES_Obj.CloudComm object";
+        return false;
+    }
+
+    bool ok_id     = obj->read_child<>(client_id, "ClientID");
+    bool ok_secret = obj->read_child<>(client_secret, "ClientPassword");
+    return ok_id && ok_secret;
+}
+
+bool bpl_cfg_get_wifi_radio_name(int radio_index, std::string &radio_name)
+{
+    if (radio_index <= 0) {
+        return false;
+    }
+
+    auto *client = direct_client();
+    if (!client) {
+        LOG(ERROR) << "Direct DM client is not initialized";
+        return false;
+    }
+
+    auto obj = client->get_object(wbapi_utils::search_path_radio() + std::to_string(radio_index) +
+                                  ".");
+    if (!obj) {
+        return false;
+    }
+
+    return obj->read_child<>(radio_name, "Name");
+}
+
+bool bpl_cfg_get_wifi_radio_temperature(int radio_index, uint8_t &radio_temperature)
+{
+    if (radio_index <= 0) {
+        return false;
+    }
+
+    auto *client = direct_client();
+    if (!client) {
+        LOG(ERROR) << "Direct DM client is not initialized";
+        return false;
+    }
+
+    auto obj = client->get_object(wbapi_utils::search_path_radio() + std::to_string(radio_index) +
+                                  ".Stats.");
+    if (!obj) {
+        return false;
+    }
+
+    return obj->read_child<>(radio_temperature, "Temperature");
+}
+
+bool bpl_cfg_get_wifi_radio_supported_standards(const std::string &iface_name,
+                                                std::string &supported_standards)
+{
+    auto *client = direct_client();
+    if (!client) {
+        LOG(ERROR) << "Direct DM client is not initialized";
+        return false;
+    }
+
+    std::string radio_path;
+    if (!client->resolve_path(wbapi_utils::search_path_radio_by_iface(iface_name), radio_path)) {
+        return false;
+    }
+
+    auto radio_obj = client->get_object(radio_path);
+    if (!radio_obj) {
+        return false;
+    }
+
+    return radio_obj->read_child(supported_standards, "SupportedStandards");
+}
 
 /* ============================================================
  *                        Agent Config
