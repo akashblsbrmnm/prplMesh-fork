@@ -25,7 +25,7 @@ class BplConfigBackendUci : public BplConfigBackend {
 public:
     int init() override
     {
-        // Do nothing
+        // UCI backend does not expose DM/WBAPI clients.
         return 0;
     }
 
@@ -33,6 +33,10 @@ public:
     {
         // Do nothing
     }
+
+    wbapi::AmbiorixClient *direct_client() override { return nullptr; }
+    wbapi::AmbiorixClient *common_client() override { return nullptr; }
+    std::shared_ptr<nbapi::Ambiorix> nbapi_dm() override { return {}; }
 };
 
 int bpl_init()

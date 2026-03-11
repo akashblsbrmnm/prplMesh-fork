@@ -78,8 +78,8 @@ bool bpl_cfg_get_wifi_radio_name(int radio_index, std::string &radio_name)
         return false;
     }
 
-    auto obj = client->get_object(wbapi_utils::search_path_radio() + std::to_string(radio_index) +
-                                  ".");
+    auto obj =
+        client->get_object(wbapi_utils::search_path_radio() + std::to_string(radio_index) + ".");
     if (!obj) {
         return false;
     }
