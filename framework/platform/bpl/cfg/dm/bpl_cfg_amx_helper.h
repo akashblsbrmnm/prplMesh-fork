@@ -14,6 +14,7 @@
 #include <mapf/common/logger.h>
 
 #include "../bpl_config_service.h"
+#include "ambiorix_variant.h"
 
 namespace beerocks {
 namespace bpl {
@@ -31,7 +32,7 @@ bool read_config_param_via_common_bus(const std::string &object_path, const std:
     }
 
     std::string path = object_path;
-    if (path.empty() || path.back() != '.') {
+    if (!path.empty() && path.back() != '.') {
         path.push_back('.');
     }
 
@@ -43,24 +44,62 @@ bool read_config_param_via_common_bus(const std::string &object_path, const std:
     return obj->read_child<>(value, name);
 }
 
+template <typename T>
+bool set_config_param_via_common_bus(const std::string &object_path, const std::string &name,
+                                     const T &value)
+{
+    auto *client = BplConfigService::instance().common_client();
+    if (!client) {
+        return false;
+    }
+
+    std::string path = object_path;
+    if (!path.empty() && path.back() != '.') {
+        path.push_back('.');
+    }
+
+    wbapi::AmbiorixVariant update_obj(AMXC_VAR_ID_HTABLE);
+    if (!update_obj.add_child(name, value)) {
+        return false;
+    }
+
+    return client->update_object(path, update_obj);
+}
+
 template <typename T> bool set_controller_config_param(const std::string &name, const T &value)
 {
     auto dm = BplConfigService::instance().nbapi_dm();
-    if (!dm) {
-        MAPF_ERR("set_controller_config_param: " + name + " | controller DM does not exist");
-        return false;
+    if (dm && dm->set(CONTROLLER_CONFIG_PATH, name, value)) {
+        return true;
     }
-    return dm->set(CONTROLLER_CONFIG_PATH, name, value);
+
+    // Cross-process write path: if local NBAPI DM is unavailable OR does not expose this object,
+    // write via common WBAPI bus.
+    if (set_config_param_via_common_bus(CONTROLLER_CONFIG_PATH, name, value)) {
+        return true;
+    }
+
+    MAPF_ERR("set_controller_config_param: " + name +
+             " | neither local NBAPI DM nor common WBAPI DM is available");
+    return false;
 }
 
 template <typename T> bool set_agent_config_param(const std::string &name, const T &value)
 {
     auto dm = BplConfigService::instance().nbapi_dm();
-    if (!dm) {
-        MAPF_ERR("set_agent_config_param: " + name + " | agent DM does not exist");
-        return false;
+    if (dm && dm->set(AGENT_CONFIG_PATH, name, value)) {
+        return true;
     }
-    return dm->set(AGENT_CONFIG_PATH, name, value);
+
+    // Cross-process write path: if local NBAPI DM is unavailable OR does not expose this object,
+    // write via common WBAPI bus.
+    if (set_config_param_via_common_bus(AGENT_CONFIG_PATH, name, value)) {
+        return true;
+    }
+
+    MAPF_ERR("set_agent_config_param: " + name +
+             " | neither local NBAPI DM nor common WBAPI DM is available");
+    return false;
 }
 
 template <typename T> bool read_controller_config_param(const std::string &name, T &value)
