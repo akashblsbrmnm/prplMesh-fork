@@ -25,8 +25,6 @@ namespace bpl {
 
 beerocks::wbapi::AmbiorixClient m_direct_cl;
 beerocks::wbapi::AmbiorixClient m_common_cl;
-beerocks::wbapi::AmbiorixClient &m_ambiorix_cl      = m_direct_cl;
-beerocks::wbapi::AmbiorixClient &m_ambiorix_cl_ubus = m_common_cl;
 
 class BplConfigBackendDm : public BplConfigBackend {
 public:

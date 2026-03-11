@@ -28,10 +28,6 @@ extern beerocks::wbapi::AmbiorixClient m_direct_cl;
 // Common/default bus client (ubus currently, may change in future).
 extern beerocks::wbapi::AmbiorixClient m_common_cl;
 
-// Backward-compatible aliases kept during migration.
-extern beerocks::wbapi::AmbiorixClient &m_ambiorix_cl;
-extern beerocks::wbapi::AmbiorixClient &m_ambiorix_cl_ubus;
-
 } // namespace bpl
 } // namespace beerocks
 
