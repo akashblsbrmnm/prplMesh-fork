@@ -698,6 +698,11 @@ int main(int argc, char *argv[])
         beerocks::os_utils::redirect_console_std(beerocks_master_conf.sLog.files_path +
                                                  base_master_name + "_std.log");
     }
+
+    if (logger.get_syslog_enabled()) {
+        logger.set_syslog_ident("prplmesh");
+    }
+
     //write pid file
     beerocks::os_utils::write_pid_file(beerocks_master_conf.temp_path, base_master_name);
     std::string pid_file_path =

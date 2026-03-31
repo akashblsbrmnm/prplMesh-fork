@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/un.h>
 
@@ -178,6 +179,46 @@ ssize_t Socket::writeBytes(const uint8_t *buf, size_t buf_len, int port, struct 
     }
 }
 
+// Create all parent directories of a Unix domain socket path
+bool ensure_parent_dir_for_uds(const std::string &uds_path, mode_t mode = 0755)
+{
+    std::string::size_type pos = uds_path.rfind('/');
+
+    // cases: root directory or current directory
+    if (pos == std::string::npos || pos == 0) {
+        return true;
+    }
+
+    std::string parent = uds_path.substr(0, pos);
+
+    std::string current;
+    size_t start = 0;
+
+    if (parent[0] == '/') {
+        current = "/";
+        start   = 1;
+    }
+
+    while (true) {
+        size_t next = parent.find('/', start);
+        current += parent.substr(start, next - start);
+
+        if (!current.empty()) {
+            if (mkdir(current.c_str(), mode) != 0 && errno != EEXIST) {
+                return false;
+            }
+        }
+
+        if (next == std::string::npos)
+            break;
+
+        current += '/';
+        start = next + 1;
+    }
+
+    return true;
+}
+
 SocketServer::SocketServer(const std::string &uds_path, int connections, SocketMode mode)
     : Socket(uds_path)
 {
@@ -185,6 +226,10 @@ SocketServer::SocketServer(const std::string &uds_path, int connections, SocketM
         return;
     }
 
+    if (!ensure_parent_dir_for_uds(uds_path)) {
+        m_error = "fail to create parent directory for " + uds_path;
+        return;
+    }
     // Server socket is always internally managed
     m_external_handler = false;
 

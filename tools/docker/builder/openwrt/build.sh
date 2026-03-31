@@ -163,9 +163,9 @@ main() {
         OPENWRT_TOOLCHAIN_VERSION='21169344e223c5e02e8afedc3cc5648acd42f6cc'
         OPENWRT_VERSION='21169344e223c5e02e8afedc3cc5648acd42f6cc'
     else
-        dbg "$TARGET_DEVICE non-legacy platform, building on prplOS latest-24.10_2026-04-30"
-        OPENWRT_TOOLCHAIN_VERSION='5c40750b6c1333cab9f00d1993843f4edd2839da'
-        OPENWRT_VERSION='5c40750b6c1333cab9f00d1993843f4edd2839da'
+        dbg "$TARGET_DEVICE non-legacy platform, building on prplOS latest-24.10 dev_PPM-3953"
+        OPENWRT_TOOLCHAIN_VERSION='f3766aaf753c65b50e81176e6e9e0b9cc54147aa'
+        OPENWRT_VERSION='f3766aaf753c65b50e81176e6e9e0b9cc54147aa'
     fi
 
     dbg "OPENWRT_REPOSITORY=$OPENWRT_REPOSITORY"
@@ -204,9 +204,9 @@ main() {
 VERBOSE=false
 IMAGE_ONLY=false
 OPENWRT_REPOSITORY='https://gitlab.com/prpl-foundation/prplos/prplos.git'
-# prplos latest-24.10_2026-04-30
-OPENWRT_TOOLCHAIN_VERSION='5c40750b6c1333cab9f00d1993843f4edd2839da'
-OPENWRT_VERSION='5c40750b6c1333cab9f00d1993843f4edd2839da'
+# prplos latest-24.10 dev_PPM-3953
+OPENWRT_TOOLCHAIN_VERSION='f3766aaf753c65b50e81176e6e9e0b9cc54147aa'
+OPENWRT_VERSION='f3766aaf753c65b50e81176e6e9e0b9cc54147aa'
 PRPLMESH_VARIANT="-nl80211"
 DOCKER_TARGET_STAGE="prplmesh-builder"
 SHELL_ONLY=false

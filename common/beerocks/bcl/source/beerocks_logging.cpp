@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <iostream>
 #include <linux/limits.h>
+#include <syslog.h>
 #include <unistd.h>
 
 #include <easylogging++.h>
@@ -455,6 +456,8 @@ void logging::set_thread_name(const std::string &thread_name)
 {
     el::Helpers::setThreadName(thread_name);
 }
+
+void logging::set_syslog_ident(const std::string &ident) { ::openlog(ident.c_str(), 0, LOG_USER); }
 
 void logging::handle_logging_rollover(const char *log_name, std::size_t)
 {
