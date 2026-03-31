@@ -23,8 +23,10 @@ namespace bpl {
 
 constexpr char DEFAULT_DM_LAN_INTERFACE_NAMES[] = "eth0_1 eth0_2 eth0_3 eth0_4 lan0 lan1 lan2 lan3";
 
-extern beerocks::wbapi::AmbiorixClient m_ambiorix_cl;
-extern beerocks::wbapi::AmbiorixClient m_ambiorix_cl_ubus;
+// Dedicated targeted socket/endpoint client (pwhm direct socket currently).
+extern beerocks::wbapi::AmbiorixClient m_direct_cl;
+// Common/default bus client (ubus currently, may change in future).
+extern beerocks::wbapi::AmbiorixClient m_common_cl;
 
 } // namespace bpl
 } // namespace beerocks

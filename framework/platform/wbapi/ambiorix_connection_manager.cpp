@@ -70,11 +70,16 @@ AmbiorixConnectionSmartPtr AmbiorixConnectionManager::create(const std::string &
 {
     auto cnx = std::make_shared<AmbiorixConnection>(amxb_backend, bus_uri);
     if (!cnx || !cnx->init()) {
-        LOG(FATAL) << "Failed to create new connection to " << bus_uri << " via" << amxb_backend;
+        if ((amxb_backend != AMBIORIX_WBAPI_BACKEND_PATH) || (bus_uri != AMBIORIX_WBAPI_BUS_URI)) {
+            LOG(WARNING) << "Failed to create connection to " << bus_uri << " via " << amxb_backend
+                         << ". Falling back to common WBAPI bus";
+            return get_connection(AMBIORIX_WBAPI_BACKEND_PATH, AMBIORIX_WBAPI_BUS_URI);
+        }
+
+        LOG(FATAL) << "Failed to create new connection to " << bus_uri << " via " << amxb_backend;
         return AmbiorixConnectionSmartPtr{};
-    } else {
-        LOG(ERROR) << "created new connection to " << bus_uri;
     }
+    LOG(DEBUG) << "Created new connection to " << bus_uri << " via " << amxb_backend;
     auto it = m_connections.insert(m_connections.end(), std::move(cnx));
     return *it;
 }

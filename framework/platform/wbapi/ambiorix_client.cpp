@@ -12,12 +12,38 @@
 namespace beerocks {
 namespace wbapi {
 
+std::string AmbiorixClient::normalize_path_for_fallback(const std::string &path) const
+{
+    if (!m_direct_fallback_mode) {
+        return path;
+    }
+
+    // Temporary compatibility mode:
+    // If direct USP socket connect falls back to common WBAPI bus, direct callers still use
+    // "Device.*" paths while common bus expects non-prefixed paths (e.g. "WiFi.").
+    // This has been introduced with DM mapper changes. Since mapper hides proprietary parameters
+    // like RadioReference.
+    static const std::string device_prefix("Device.");
+    if (path.rfind(device_prefix, 0) == 0) {
+        return path.substr(device_prefix.size());
+    }
+    return path;
+}
+
 bool AmbiorixClient::connect(const std::string &amxb_backend, const std::string &bus_uri)
 {
     m_connection = AmbiorixConnectionManager::get_instance()->get_connection(amxb_backend, bus_uri);
     if (!m_connection) {
         LOG(ERROR) << "Failed to connect to the " << bus_uri.c_str() << " bus";
         return false;
+    }
+
+    const bool requested_usp = (bus_uri.rfind("usp:", 0) == 0);
+    const bool connected_usp = (m_connection->uri().rfind("usp:", 0) == 0);
+    m_direct_fallback_mode   = requested_usp && !connected_usp;
+    if (m_direct_fallback_mode) {
+        LOG(WARNING) << "USP direct connection fallback detected. Enabling temporary path "
+                        "normalization from Device.* to non-prefixed paths";
     }
 
     return true;
@@ -30,7 +56,7 @@ AmbiorixVariantSmartPtr AmbiorixClient::get_object(const std::string &object_pat
         LOG(ERROR) << "Client is not connected to bus";
         return AmbiorixVariantSmartPtr{};
     }
-    return m_connection->get_object(object_path, depth, true);
+    return m_connection->get_object(normalize_path_for_fallback(object_path), depth, true);
 }
 
 AmbiorixVariantSmartPtr AmbiorixClient::get_param(const std::string &obj_path,
@@ -40,7 +66,7 @@ AmbiorixVariantSmartPtr AmbiorixClient::get_param(const std::string &obj_path,
         LOG(ERROR) << "Client is not connected to bus";
         return AmbiorixVariantSmartPtr{};
     }
-    return m_connection->get_param(obj_path, param_name);
+    return m_connection->get_param(normalize_path_for_fallback(obj_path), param_name);
 }
 
 bool AmbiorixClient::resolve_path_multi(const std::string &search_path,
@@ -50,7 +76,7 @@ bool AmbiorixClient::resolve_path_multi(const std::string &search_path,
         LOG(ERROR) << "Client is not connected to bus";
         return false;
     }
-    return m_connection->resolve_path(search_path, absolute_path_list);
+    return m_connection->resolve_path(normalize_path_for_fallback(search_path), absolute_path_list);
 }
 
 bool AmbiorixClient::resolve_path(const std::string &search_path, std::string &absolute_path)
@@ -75,24 +101,28 @@ bool AmbiorixClient::resolve_path(const std::string &search_path, std::string &a
 
 bool AmbiorixClient::update_object(const std::string &object_path, AmbiorixVariant &object_data)
 {
-    return (m_connection && m_connection->update_object(object_path, object_data));
+    return (m_connection &&
+            m_connection->update_object(normalize_path_for_fallback(object_path), object_data));
 }
 
 bool AmbiorixClient::add_instance(const std::string &object_path, AmbiorixVariant &object_data,
                                   int &instance_id)
 {
-    return (m_connection && m_connection->add_instance(object_path, object_data, instance_id));
+    return (m_connection && m_connection->add_instance(normalize_path_for_fallback(object_path),
+                                                       object_data, instance_id));
 }
 
 bool AmbiorixClient::remove_instance(const std::string &object_path, int instance_id)
 {
-    return (m_connection && m_connection->remove_instance(object_path, instance_id));
+    return (m_connection &&
+            m_connection->remove_instance(normalize_path_for_fallback(object_path), instance_id));
 }
 
 bool AmbiorixClient::call(const std::string &object_path, const char *method, AmbiorixVariant &args,
                           AmbiorixVariant &result)
 {
-    return (m_connection && m_connection->call(object_path, method, args, result));
+    return (m_connection &&
+            m_connection->call(normalize_path_for_fallback(object_path), method, args, result));
 }
 
 int AmbiorixClient::get_fd() { return (m_connection ? m_connection->get_fd() : -1); }
@@ -247,7 +277,8 @@ bool AmbiorixClient::subscribe_to_object_event(
         return false;
     }
     m_subscriptions.push_back({event_handler});
-    if (!m_connection->subscribe(object_path, filter, m_subscriptions.back())) {
+    if (!m_connection->subscribe(normalize_path_for_fallback(object_path), filter,
+                                 m_subscriptions.back())) {
         LOG(ERROR) << "Subscribing to object events failed, path:" << object_path;
         m_subscriptions.pop_back();
         return false;

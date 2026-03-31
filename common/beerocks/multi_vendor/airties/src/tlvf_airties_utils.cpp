@@ -8,6 +8,7 @@
 
 #include "tlvf_airties_utils.h"
 #include "agent_db.h"
+#include <ambiorix_variant.h>
 #include <bcl/beerocks_config_file.h>
 #include <bcl/beerocks_utils.h>
 #include <bcl/son/son_wireless_utils.h>
@@ -30,7 +31,6 @@
 
 using namespace airties;
 using namespace beerocks;
-using namespace wbapi;
 
 /*
  * This Macro is to enable or disable
@@ -167,7 +167,7 @@ uint16_t set_supp_stats_val()
  * Check if its WAN or LAN interface.
  * If its WAN, then dont add it to the TLV.
  */
-bool check_wan_interface(AmbiorixVariantSmartPtr &eth_interface)
+bool check_wan_interface(wbapi::AmbiorixVariantSmartPtr &eth_interface)
 {
     uint8_t upstream_val = 0;
     if (!eth_interface->read_child(upstream_val, "Upstream")) {
@@ -180,9 +180,10 @@ bool check_wan_interface(AmbiorixVariantSmartPtr &eth_interface)
  * Utility function to read any data type from DM.
  */
 template <typename T>
-bool get_data_from_dm(AmbiorixVariantSmartPtr &eth_interface, const std::string &param, T &data)
+bool get_data_from_dm(wbapi::AmbiorixVariantSmartPtr &eth_interface, const std::string &param,
+                      T &data)
 {
-    if (!eth_interface->read_child<>(data, param.c_str())) {
+    if (!eth_interface->read_child(data, param.c_str())) {
         return false;
     }
     return true;
@@ -523,18 +524,8 @@ void update_client_details(std::shared_ptr<airties::tlvAirtiesDeviceInfo> &tlvDe
 {
     std::string client_id     = "";
     std::string client_secret = "";
-    std::string dm_path       = "X_AIRTIES_Obj.CloudComm.";
-
-    auto cli_det = beerocks::bpl::m_ambiorix_cl.get_object(dm_path);
-    if (!cli_det) {
-        LOG(ERROR) << "Failed to get the ambiorix object for path,"
-                      " Setting default values "
-                   << dm_path;
-    }
-    //Retrieve the Client ID from DM
-    if (cli_det) {
-        cli_det->read_child<>(client_id, "ClientID");
-        cli_det->read_child<>(client_secret, "ClientPassword");
+    if (!beerocks::bpl::bpl_cfg_get_airties_cloud_credentials(client_id, client_secret)) {
+        LOG(ERROR) << "Failed to read Airties cloud credentials from BPL";
     }
 
     tlvDevinfo->set_client_id(client_id);
@@ -714,10 +705,6 @@ bool devicemetrics_get_uptime(struct timespec &ts)
 
 bool devicemetrics_get_radio_info(std::shared_ptr<airties::tlvAirtiesDeviceMetrics> &tlvDevMetrics)
 {
-    std::string dm_path      = "Device.WiFi.Radio.";
-    std::string stats_string = "Stats.";
-    std::string rad_details_path;
-
     int num_of_radios = 0;
     {
         num_of_radios = AgentDB::get()->get_radios_list().size();
@@ -728,18 +715,9 @@ bool devicemetrics_get_radio_info(std::shared_ptr<airties::tlvAirtiesDeviceMetri
     for (int radio_index = 1; radio_index <= num_of_radios; radio_index++) {
         auto rad_list = tlvDevMetrics->create_radio_list();
 
-        //Radio ID
-        rad_details_path = dm_path + std::to_string(radio_index) + ".";
-
-        auto dev = beerocks::bpl::m_ambiorix_cl.get_object(rad_details_path);
-        if (!dev) {
-            LOG(ERROR) << "Failed to get the ambiorix object for path " << rad_details_path;
-            return false;
-        }
-
         std::string radio_name;
-        if (!dev->read_child<>(radio_name, "Name")) {
-            LOG(ERROR) << "Failed to read Name from " << rad_details_path;
+        if (!beerocks::bpl::bpl_cfg_get_wifi_radio_name(radio_index, radio_name)) {
+            LOG(ERROR) << "Failed to read radio name for index " << radio_index;
             return false;
         }
 
@@ -751,18 +729,11 @@ bool devicemetrics_get_radio_info(std::shared_ptr<airties::tlvAirtiesDeviceMetri
 
         rad_list->radio_id() = tlvf::mac_from_string(radio_mac);
 
-        //Temperature
-        rad_details_path = dm_path + std::to_string(radio_index) + "." + stats_string;
-
-        auto temp_obj = beerocks::bpl::m_ambiorix_cl.get_object(rad_details_path);
-        if (!temp_obj) {
-            LOG(ERROR) << "Failed to get the ambiorix object for path for temp "
-                       << rad_details_path;
+        uint8_t radio_temp = 0;
+        if (!beerocks::bpl::bpl_cfg_get_wifi_radio_temperature(radio_index, radio_temp)) {
+            LOG(ERROR) << "Failed to read radio temperature for index " << radio_index;
             return false;
         }
-
-        uint8_t radio_temp = 0;
-        temp_obj->read_child<>(radio_temp, "Temperature");
         rad_list->radio_temperature() = radio_temp;
 
         tlvDevMetrics->add_radio_list(rad_list);
@@ -889,18 +860,13 @@ bool tlvf_airties_utils::add_radio_capability(ieee1905_1::CmduMessageTx &cmdu_tx
         tlvAirtiesRadioCapability->tlv_id() =
             static_cast<int>(airties::eAirtiesTlVId::AIRTIES_RADIO_CAPABILITY);
 
-        std::string radio_path;
-        beerocks::bpl::m_ambiorix_cl.resolve_path(
-            wbapi_utils::search_path_radio_by_iface(radio->front.iface_name), radio_path);
-
-        auto radio_obj = beerocks::bpl::m_ambiorix_cl.get_object(radio_path);
-        if (!radio_obj) {
-            LOG(ERROR) << "Failed to get the ambiorix object for path " << radio_path;
+        std::string supported_standards;
+        if (!beerocks::bpl::bpl_cfg_get_wifi_radio_supported_standards(radio->front.iface_name,
+                                                                       supported_standards)) {
+            LOG(ERROR) << "Failed to read supported standards for iface "
+                       << radio->front.iface_name;
             return false;
         }
-
-        std::string supported_standards;
-        radio_obj->read_child(supported_standards, "SupportedStandards");
 
         auto str_vec = beerocks::string_utils::str_split(supported_standards, ',');
 

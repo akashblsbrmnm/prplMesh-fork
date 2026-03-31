@@ -1067,6 +1067,61 @@ bool bpl_cfg_get_monitored_BSSs_by_radio_iface(const std::string &iface,
                                                std::set<std::string> &monitored_BSSs);
 
 /**
+ * @brief Get Agent AL-MAC address from Agent Info DM.
+ *
+ * Supported on DM backend. On Linux/UCI/dummy backends this method returns false.
+ *
+ * @param[out] agent_mac Agent MAC address string.
+ * @return true on success, otherwise false.
+ */
+bool bpl_cfg_get_agent_mac(std::string &agent_mac);
+
+/**
+ * @brief Get Airties cloud credentials from DM.
+ *
+ * Supported on DM backend. On Linux/UCI/dummy backends this method returns false.
+ *
+ * @param[out] client_id Airties cloud client id.
+ * @param[out] client_secret Airties cloud client secret.
+ * @return true on success, otherwise false.
+ */
+bool bpl_cfg_get_airties_cloud_credentials(std::string &client_id, std::string &client_secret);
+
+/**
+ * @brief Get Wi-Fi radio name by 1-based DM radio index.
+ *
+ * Supported on DM backend. On Linux/UCI/dummy backends this method returns false.
+ *
+ * @param[in] radio_index 1-based radio index in Device.WiFi.Radio.{i}.
+ * @param[out] radio_name Radio interface name.
+ * @return true on success, otherwise false.
+ */
+bool bpl_cfg_get_wifi_radio_name(int radio_index, std::string &radio_name);
+
+/**
+ * @brief Get Wi-Fi radio temperature by 1-based DM radio index.
+ *
+ * Supported on DM backend. On Linux/UCI/dummy backends this method returns false.
+ *
+ * @param[in] radio_index 1-based radio index in Device.WiFi.Radio.{i}.
+ * @param[out] radio_temperature Radio temperature in Celsius.
+ * @return true on success, otherwise false.
+ */
+bool bpl_cfg_get_wifi_radio_temperature(int radio_index, uint8_t &radio_temperature);
+
+/**
+ * @brief Get SupportedStandards for a radio by interface name.
+ *
+ * Supported on DM backend. On Linux/UCI/dummy backends this method returns false.
+ *
+ * @param[in] iface_name Radio interface name.
+ * @param[out] supported_standards Comma-separated standards string.
+ * @return true on success, otherwise false.
+ */
+bool bpl_cfg_get_wifi_radio_supported_standards(const std::string &iface_name,
+                                                std::string &supported_standards);
+
+/**
  * @brief Get a string identifying the particular device that is unique for the indicated model
  * and manufacturer.
  *

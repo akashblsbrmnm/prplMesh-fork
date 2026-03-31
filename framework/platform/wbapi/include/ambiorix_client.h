@@ -249,8 +249,11 @@ public:
         std::shared_ptr<beerocks::wbapi::sAmbiorixEventHandler> &event_handler);
 
 private:
+    std::string normalize_path_for_fallback(const std::string &path) const;
+
     AmbiorixConnectionSmartPtr m_connection;
     std::vector<sAmbiorixSubscriptionInfo> m_subscriptions;
+    bool m_direct_fallback_mode = false;
 };
 
 } // namespace wbapi

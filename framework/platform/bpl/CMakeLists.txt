@@ -9,6 +9,7 @@ set(MODULE_PATH ${CMAKE_CURRENT_LIST_DIR})
 set(bpl_common_sources
     ${MODULE_PATH}/common/utils/utils_net.cpp
     ${MODULE_PATH}/common/utils/utils.cpp
+    ${MODULE_PATH}/cfg/bpl_config_service.cpp
 )
 
 # Common prplmesh_db values
