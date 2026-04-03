@@ -16,7 +16,6 @@
 #include <cstdint>
 #include <memory>
 #include <string>
-#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -50,40 +49,28 @@ public:
     /**
      * @brief Handle task events (like other prplMesh tasks).
      *
-     * Supported events trigger either a full rebuild or an incremental STA scan.
+     * Supported events trigger either a debounced TS policy refresh or
+     * immediate exact FH/WDS updates.
      */
     void handle_event(uint8_t event_enum_value, const void *event_obj) override;
-
-    /**
-     * @brief Clear all Traffic Separation rules and reset internal state.
-     *
-     * Intended for onboarding restart or when TS must be removed explicitly.
-     */
-    bool clear_configuration();
 
     /**
      * @brief Event IDs for TrafficSeparationTask.
      */
     enum eEvent : uint8_t {
-        TS_ENABLE             = 0, /**< Rebuild config and apply TS on all ports. */
-        TS_NEW_BH_STA_IFACE   = 1, /**< Track new wlanX.Y.staN trunk ports. */
-        TS_CLEAR_BH_STA_IFACE = 2, /**< Clear stale tracked wlanX.Y.staN trunk ports. */
-        TS_CLEAR              = 3  /**< Clear config + reset transport primary VLAN. */
+        TS_ENABLE          = 0, /**< Refresh config and reapply TS on managed ports. */
+        TS_NEW_FH_IFACE    = 1, /**< Incrementally add one pure-FH iface. */
+        TS_CLEAR_FH_IFACE  = 2, /**< Incrementally clear one pure-FH iface. */
+        TS_NEW_WDS_IFACE   = 3, /**< Incrementally add one exact WDS iface. */
+        TS_CLEAR_WDS_IFACE = 4, /**< Incrementally clear one exact WDS iface. */
+        TS_CLEAR           = 5  /**< Clear config + reset transport primary VLAN. */
     };
 
 private:
-    enum class eApplyMode : uint8_t { None = 0, AddNewSta = 1, ClearSta = 2, Full = 3 };
-
-private:
     /**
-     * @brief Return the stronger apply mode (full apply wins over incremental apply).
+     * @brief Queue a debounced TS apply action.
      */
-    static eApplyMode stronger_mode(eApplyMode a, eApplyMode b);
-
-    /**
-     * @brief Queue a TS apply action with debounce.
-     */
-    void schedule_apply(eApplyMode mode);
+    void schedule_apply();
 
     /**
      * @brief Reset pending debounced apply state.
@@ -96,26 +83,32 @@ private:
     bool should_run_now() const;
 
     /**
-     * @brief Full TS recomputation/apply entrypoint.
+     * @brief Refresh TS configuration, reconcile FH access ports, and reset policies.
      *
-     * Builds config from DB, (re)configures all trunk/access ports and applies policies.
+     * Keeps event-managed exact WDS ifaces intact while reconciling FH access
+     * ports against the current DB view before re-applying policies.
      */
     bool reset();
 
     /**
-     * @brief Incrementally add new tracked backhaul STA interfaces.
+     * @brief Incrementally add a fronthaul access port carried by a task event.
      */
-    bool handle_new_sta_iface();
+    bool handle_new_fh_iface(const std::string &iface_name);
 
     /**
-     * @brief Incrementally clear stale tracked backhaul STA interfaces.
+     * @brief Incrementally clear a fronthaul access port carried by a task event.
      */
-    bool handle_clear_sta_iface();
+    bool handle_clear_fh_iface(const std::string &iface_name);
 
     /**
-     * @brief Discover current backhaul STA interfaces and their TS mode.
+     * @brief Incremental TS update for a newly created exact WDS interface.
      */
-    std::unordered_map<std::string, bool> collect_current_wds_ifaces() const;
+    bool handle_new_wds_iface(const std::string &iface_name);
+
+    /**
+     * @brief Incremental TS update for a removed exact WDS interface.
+     */
+    bool handle_clear_wds_iface(const std::string &iface_name);
 
     /**
      * @brief Clear TS state and restore transport defaults used outside TS mode.
@@ -138,25 +131,20 @@ private:
     bool build_ts_config(net::sTrafficSeparationConfig &cfg) const;
 
     /**
-     * @brief Collect trunk and access ports from current DB state.
+     * @brief Collect persistent trunk and access ports from current DB state.
      */
-    bool collect_ports_from_db(std::vector<net::sTrunkPort> &trunks,
-                               std::vector<net::sAccessPort> &access_ports) const;
+    bool get_ports_from_db(std::vector<net::sTrunkPort> &trunks,
+                           std::vector<net::sAccessPort> &access_ports) const;
+
+    /**
+     * @brief Reconcile event-managed FH access ports with the desired DB state.
+     */
+    bool reconcile_fh_access_ports(const std::vector<net::sAccessPort> &access_ports);
 
     /**
      * @brief Add currently selected backhaul connection interface as a trunk candidate.
      */
     bool add_backhaul_connection_trunk(std::vector<net::sTrunkPort> &trunks) const;
-
-    /**
-     * @brief Return all STA ifaces matching `<bss_iface>.staN`.
-     */
-    static std::vector<std::string> get_all_sta_ifaces_for_bss(const std::string &bss_iface);
-
-    /**
-     * @brief Parse decimal suffix of interfaces with expected prefix, otherwise return -1.
-     */
-    static int sta_index_for_prefix(const std::string &ifname, const std::string &prefix);
 
     slave_thread &m_btl_ctx;
 
@@ -164,15 +152,13 @@ private:
 
     bool m_pending = false;
     std::chrono::steady_clock::time_point m_next_run{std::chrono::steady_clock::time_point::min()};
-    eApplyMode m_mode = eApplyMode::None;
 
     uint16_t m_last_primary_vid = 0;
-    // Temporary scan-based WDS tracking used until explicit iface binding is available.
-    std::unordered_set<std::string> m_tracked_wds_ifaces;
+    std::unordered_set<std::string> m_managed_fh_ifaces;
 
 private:
-    // Debounce TS apply events to coalesce short bursts (e.g. multiple iface updates)
-    // into one operation and avoid repetitive bridge/VLAN reconfiguration churn.
+    // Debounce TS apply events to coalesce short bursts into one operation
+    // and avoid repetitive bridge/VLAN reconfiguration churn.
     static constexpr int DEBOUNCE_MS = 200;
 };
 
