@@ -59,6 +59,24 @@ static std::string add_device_prefix(const std::string &path)
     return device_prefix + path;
 }
 
+static std::string interface_role_to_dm_string(const ieee1905_1::eRole role)
+{
+    switch (role) {
+    case ieee1905_1::eRole::AP:
+        return "AP";
+    case ieee1905_1::eRole::NON_AP_NON_PCP_STA:
+        return "non-AP/non-PCP STA";
+    case ieee1905_1::eRole::WI_FI_P2P_CLIENT:
+        return "Wi-Fi P2P Client";
+    case ieee1905_1::eRole::WI_FI_P2P_GROUP_OWNER:
+        return "Wi-Fi P2P Group Owner";
+    case ieee1905_1::eRole::IEEE_802_11AD_PCP:
+        return "802.11adPCP";
+    default:
+        return "NA";
+    }
+}
+
 static std::string fixed_utf8_string(const uint8_t *data, size_t len)
 {
     if (!data) {
@@ -506,6 +524,16 @@ bool ieee1905_task::update_al_in_dm(const sMacAddr &al_mac)
 
         ok &= iface.dm_path.set("InterfaceId", if_mac);
         ok &= iface.dm_path.set("MediaType", ieee1905_1::eMediaType_str(iface.type));
+
+        const auto media_type_group = iface.type >> 8;
+        if (media_type_group == ieee1905_1::eMediaTypeGroup::IEEE_802_11) {
+            if (iface.spec.network_membership != beerocks::net::network_utils::ZERO_MAC) {
+                ok &= iface.dm_path.set("NetworkMembership", iface.spec.network_membership);
+            } else {
+                ok &= iface.dm_path.set("NetworkMembership", "");
+            }
+            ok &= iface.dm_path.set("Role", interface_role_to_dm_string(iface.spec.role));
+        }
 
         for (auto &neighbor_entry : iface.non_1905_neighbors) {
             const auto &neighbor_mac = neighbor_entry.first;
