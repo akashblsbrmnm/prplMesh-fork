@@ -66,5 +66,17 @@ int cfg_get_certification_mode()
     return certification_mode;
 }
 
+std::string cfg_get_controller_config_source()
+{
+    std::string controller_config_source;
+    if (!m_ambiorix_cl_ubus.get_param(controller_config_source, PROCESS_MANAGER_DM_PATH ".",
+                                      "ControllerConfigSource")) {
+        MAPF_ERR("Failed to read controller config source, using \"PWHM\" as a default value");
+        return "PWHM";
+    }
+
+    return controller_config_source;
+}
+
 } // namespace bpl
 } // namespace beerocks
