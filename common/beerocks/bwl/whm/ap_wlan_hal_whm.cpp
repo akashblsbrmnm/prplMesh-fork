@@ -522,9 +522,9 @@ bool ap_wlan_hal_whm::update_vap_credentials(
             args.add_child("vap", new_vap_name);
             args.add_child("radio", radio_name);
 
-            m_ambiorix_cl.call("Device.WiFi.", "addVAPIntf", args, result);
+            m_ambiorix_cl.call(wbapi_utils::search_path_wifi(), "addVAPIntf", args, result);
 
-            // ex of call: Device.WiFi.addVAPIntf(vap="new5g10", radio="radio2")
+            // ex of call: WiFi.addVAPIntf(vap="new5g10", radio="radio2")
             // use the parameter 'vap', "new5g10", as Alias to retrieve the new
             // SSID instance; from there, retrieve AccessPoint by SSIDReference;
 
@@ -2303,13 +2303,6 @@ bool ap_wlan_hal_whm::configure_service_priority(const uint8_t *dscp)
         return false;
     }
     auto radRef = wbapi_utils::search_path_radRef_by_alias(alias);
-
-    // TODO: Handle pWHM DM Radio/SSID/ProfileReferences (PPM-3533)
-    constexpr const char *device_prefix = "Device.";
-    if (radRef.rfind(device_prefix, 0) == 0) {
-        radRef.erase(0, strlen(device_prefix));
-        LOG(DEBUG) << "Stripped Device prefix, new radRef: " << radRef;
-    }
 
     const auto search_path_ap_by_radRef = wbapi_utils::search_path_ap_by_radRef(radRef);
     LOG(TRACE) << "search_path=" << search_path_ap_by_radRef;

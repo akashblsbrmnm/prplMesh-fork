@@ -218,6 +218,16 @@ public:
     const std::string &uri() const;
 
 private:
+    /**
+     * @brief Add "Device." prefix to the path if the connection uses USP backend.
+     * USP backend requires the "Device." prefix while WBAPI/ubus does not.
+     * Callers always pass paths without the "Device." prefix (e.g. "WiFi.Radio.").
+     *
+     * @param[in] path: object/search path without "Device." prefix.
+     * @return path with "Device." prefix added when needed.
+     */
+    std::string prepare_path(const std::string &path) const;
+
     std::recursive_mutex m_mutex;
     std::string m_amxb_backend;
     amxc_var_t *m_config = nullptr;

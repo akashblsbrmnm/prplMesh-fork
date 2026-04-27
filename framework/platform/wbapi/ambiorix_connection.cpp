@@ -11,6 +11,8 @@
 #include <bcl/beerocks_backport.h>
 #include <mapf/common/utils.h>
 
+#include <regex>
+
 #include "include/ambiorix_connection.h"
 
 #include <amxb/amxb_operators.h>
@@ -71,15 +73,21 @@ bool AmbiorixConnection::init()
     return true;
 }
 
+std::string AmbiorixConnection::prepare_path(const std::string &path) const
+{
+    // USP backend requires the "Device." prefix; WBAPI/ubus does not.
+    // Callers always pass paths without the "Device." prefix (e.g. "WiFi.Radio.").
+    static const std::string prefix("Device.");
+    if ((m_bus_uri.rfind("usp:", 0) == 0) && (path.rfind(prefix, 0) != 0)) {
+        return prefix + path;
+    }
+    return path;
+}
+
 AmbiorixVariantSmartPtr AmbiorixConnection::get_object(const std::string &object_path,
                                                        const int32_t depth, bool only_first)
 {
-    std::string path(object_path);
-    // if direct usp socket is used add "Device." prefix if not present before getting object
-    std::string prefix("Device.");
-    if ((m_bus_uri.rfind("usp:", 0) == 0) && (path.rfind(prefix, 0) != 0)) {
-        path.insert(0, prefix);
-    }
+    std::string path = prepare_path(object_path);
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
     AmbiorixVariant result;
     int ret =
@@ -119,8 +127,9 @@ bool AmbiorixConnection::resolve_path(const std::string &search_path,
 {
     const std::lock_guard<std::recursive_mutex> lock(m_mutex);
     absolute_path_list.clear();
+    std::string prepared_path = prepare_path(search_path);
     amxd_path_t amxd_path;
-    amxd_path_init(&amxd_path, search_path.c_str());
+    amxd_path_init(&amxd_path, prepared_path.c_str());
     AmbiorixVariant result;
     auto ret = amxb_resolve(m_bus_ctx, &amxd_path, get_amxc_var_ptr(result));
     amxd_path_clean(&amxd_path);
@@ -139,10 +148,11 @@ bool AmbiorixConnection::resolve_path(const std::string &search_path,
 bool AmbiorixConnection::update_object(const std::string &object_path, AmbiorixVariant &object_data)
 {
     const std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    std::string path = prepare_path(object_path);
     AmbiorixVariant result;
-    int ret = amxb_set(m_bus_ctx, object_path.c_str(), get_amxc_var_ptr(object_data),
+    int ret = amxb_set(m_bus_ctx, path.c_str(), get_amxc_var_ptr(object_data),
                        get_amxc_var_ptr(result), AMX_CL_DEF_TIMEOUT);
-    LOG_IF(ret != AMXB_STATUS_OK, ERROR) << "update object [" << object_path << "] failed";
+    LOG_IF(ret != AMXB_STATUS_OK, ERROR) << "update object [" << path << "] failed";
     return (ret == AMXB_STATUS_OK);
 }
 
@@ -150,9 +160,10 @@ bool AmbiorixConnection::add_instance(const std::string &object_path, AmbiorixVa
                                       int &instance_id)
 {
     const std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    std::string path = prepare_path(object_path);
     AmbiorixVariant result;
     bool success = false;
-    if (amxb_add(m_bus_ctx, object_path.c_str(), 0, NULL, get_amxc_var_ptr(object_data),
+    if (amxb_add(m_bus_ctx, path.c_str(), 0, NULL, get_amxc_var_ptr(object_data),
                  get_amxc_var_ptr(result), AMX_CL_DEF_TIMEOUT) == AMXB_STATUS_OK) {
         auto pID = result.find_child_deep("0.index");
         if (pID) {
@@ -166,11 +177,12 @@ bool AmbiorixConnection::add_instance(const std::string &object_path, AmbiorixVa
 bool AmbiorixConnection::remove_instance(const std::string &object_path, int instance_id)
 {
     const std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    std::string path = prepare_path(object_path);
     AmbiorixVariant result;
-    int ret = amxb_del(m_bus_ctx, object_path.c_str(), instance_id, NULL, get_amxc_var_ptr(result),
+    int ret = amxb_del(m_bus_ctx, path.c_str(), instance_id, NULL, get_amxc_var_ptr(result),
                        AMX_CL_DEF_TIMEOUT);
     LOG_IF(ret != AMXB_STATUS_OK, ERROR)
-        << "remove instance [" << object_path << "." << std::to_string(instance_id) << "] failed";
+        << "remove instance [" << path << "." << std::to_string(instance_id) << "] failed";
     return (ret == AMXB_STATUS_OK);
 }
 
@@ -178,10 +190,10 @@ bool AmbiorixConnection::call(const std::string &object_path, const char *method
                               AmbiorixVariant &args, AmbiorixVariant &result)
 {
     const std::lock_guard<std::recursive_mutex> lock(m_mutex);
-    int ret = amxb_call(m_bus_ctx, object_path.c_str(), method, get_amxc_var_ptr(args),
+    std::string path = prepare_path(object_path);
+    int ret          = amxb_call(m_bus_ctx, path.c_str(), method, get_amxc_var_ptr(args),
                         get_amxc_var_ptr(result), AMX_CL_DEF_TIMEOUT);
-    LOG_IF(ret != AMXB_STATUS_OK, ERROR)
-        << "calling [" << object_path << "." << method << "] failed";
+    LOG_IF(ret != AMXB_STATUS_OK, ERROR) << "calling [" << path << "." << method << "] failed";
     return (ret == AMXB_STATUS_OK);
 }
 
@@ -248,10 +260,18 @@ bool AmbiorixConnection::subscribe(const std::string &object_path, const std::st
                                    sAmbiorixSubscriptionInfo &subscriptionInfo)
 {
     const std::lock_guard<std::recursive_mutex> lock(m_mutex);
-    int ret =
-        amxb_subscription_new(&subscriptionInfo.subscription_ctx, m_bus_ctx, object_path.c_str(),
-                              filter.c_str(), event_callback, subscriptionInfo.handler.get());
-    LOG_IF(ret != AMXB_STATUS_OK, ERROR) << "subscribe to [" << object_path << "] failed";
+    std::string prepared_path   = prepare_path(object_path);
+    std::string prepared_filter = filter;
+
+    if (m_bus_uri.rfind("usp:", 0) == 0) {
+        static const std::regex re(R"((matches\s+')(?!Device\.))");
+        prepared_filter = std::regex_replace(filter, re, "$1Device.");
+    }
+
+    int ret = amxb_subscription_new(&subscriptionInfo.subscription_ctx, m_bus_ctx,
+                                    prepared_path.c_str(), prepared_filter.c_str(), event_callback,
+                                    subscriptionInfo.handler.get());
+    LOG_IF(ret != AMXB_STATUS_OK, ERROR) << "subscribe to [" << prepared_path << "] failed";
     return (ret == AMXB_STATUS_OK);
 }
 
