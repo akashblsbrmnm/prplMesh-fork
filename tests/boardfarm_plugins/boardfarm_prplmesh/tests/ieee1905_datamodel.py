@@ -79,6 +79,7 @@ def check_default_value_of_param(
     # condition is not None here due to XOR validation above
     message(f"Checking: {device.name}: {param_path} satisfies: {condition}")
     try:
+        # coverity[var_deref_op]
         ok = condition(actual_value)
     except Exception as e:
         raise AssertionError(f"{device.name}: {param_path} condition ({condition}) "
