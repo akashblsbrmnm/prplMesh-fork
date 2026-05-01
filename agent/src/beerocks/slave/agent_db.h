@@ -208,6 +208,7 @@ public:
     struct sBackhaul {
         enum class eConnectionType { Invalid = 0, Wired, Wireless } connection_type;
         std::string selected_iface_name;
+        std::set<std::string> attempted_wired_iface_names;
         sMacAddr preferred_bssid;
 
         // Multi-AP Profile advertised by the upstream AP in its association response.
