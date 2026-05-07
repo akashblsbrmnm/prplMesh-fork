@@ -402,6 +402,7 @@ typedef struct {
 
 typedef struct {
     sMacAddr enrollee_mac;
+    char buf[];
 } sACTION_APMANAGER_DPP_CONFIGURATION_REQUEST;
 
 typedef struct {
