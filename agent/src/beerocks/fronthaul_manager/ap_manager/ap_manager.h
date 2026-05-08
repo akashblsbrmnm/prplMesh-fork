@@ -18,11 +18,25 @@
 #include <bcl/beerocks_timer_manager.h>
 #include <bcl/network/file_descriptor.h>
 #include <beerocks/tlvf/beerocks_message_apmanager.h>
+#include <tlvf/wfa_map/tlv1905EncapDpp.h>
 
 #include <atomic>
 #include <list>
 
+#include <cstdint>
+#include <iomanip>
+#include <vector>
+
 namespace son {
+// Namespace for DPP frame constants
+namespace dpp_frame {
+constexpr uint8_t CATEGORY_PUBLIC_ACTION      = 0x04;
+constexpr uint8_t ACTION_VENDOR_SPECIFIC      = 0x09;
+constexpr uint8_t OUI_WFA[3]                  = {0x50, 0x6F, 0x9A};
+constexpr uint8_t OUI_TYPE_DPP                = 0x1A;
+constexpr uint8_t CRYPTO_SUITE                = 0x01;
+constexpr uint8_t SUBTYPE_AUTHENTICATION_RESP = 0x01;
+} // namespace dpp_frame
 class ApManager {
 
 public:
@@ -30,6 +44,41 @@ public:
               std::shared_ptr<beerocks::CmduClientFactory> slave_cmdu_client_factory,
               std::shared_ptr<beerocks::TimerManager> timer_manager,
               std::shared_ptr<beerocks::EventLoop> event_loop);
+
+    struct EnrolleeInfo {
+        sMacAddr mac;
+        std::vector<uint8_t> auth_frame;
+        std::vector<uint8_t> hash;
+        wfa_map::tlv1905EncapDpp::sFlags flags;
+    };
+    std::map<std::array<uint8_t, 6>, EnrolleeInfo> m_enrollee_auth_map;
+
+    /* @brief   Saves the DPP auth request from the em+ controller.
+        * @param   sta_mac MAC address of the enrollee.
+        * @param   auth_frame DPP auth request frame.
+        * @param   hash Hash of the DPP auth frame.
+        * @param   flags Flags of the DPP frame.
+        * @return  true on success and false otherwise.
+        * This function is used to store the DPP auth request
+        * from the em+ controller so that it can be used later to send the DPP auth request.
+        * The function checks if the enrollee is already in the map, if not it adds it.
+        * If the enrollee is already in the map, it updates the auth_frame and hash.
+    */
+    bool store_enrollee_auth_request(const sMacAddr &sta_mac,
+                                     const std::vector<uint8_t> &auth_frame,
+                                     const std::vector<uint8_t> &hash,
+                                     const wfa_map::tlv1905EncapDpp::sFlags &flags);
+
+    /**
+     * @brief Constructs a DPP Authentication Response frame from the given attributes.
+     *
+     * This function takes a vector of DPP attributes in binary format and builds a complete
+     * DPP Authentication Response frame suitable for transmission over the air.
+     *
+     * @param attributes A vector containing the binary-encoded DPP attributes.
+     * @return A vector of bytes representing the full DPP Authentication Response frame.
+     */
+    std::vector<uint8_t> build_dpp_auth_response_frame(const std::vector<uint8_t> &attributes);
 
     /**
      * @brief Starts AP manager.
@@ -67,8 +116,25 @@ public:
      * @return true if the radio is ZWDFS radio, otherwise false. 
      */
     bool zwdfs_ap() const;
+    /*
+        * @brief Sends DPP authentication request to the enrollee.
+        * @param interface_name The interface name to send the DPP authentication request.
+        * @param channel The channel to send the DPP authentication request.
+        * @param dst The destination MAC address of the enrollee.
+        * @param frame The DPP authentication request frame.
+        * @param frame_len The length of the DPP authentication request frame.
+        * @param dpp_flags The flags of the DPP frame indicator.
+        * @return true on success and false otherwise.
+        * This function is used to send the DPP authentication request to the enrollee.
+    */
+    bool send_dpp_auth_to_enrollee(const std::string &vap_interface_name, uint8_t channel,
+                                   const sMacAddr &dst, const uint8_t *encap_body,
+                                   size_t encap_body_len,
+                                   const wfa_map::tlv1905EncapDpp::sFlags &dpp_flags);
 
 private:
+    static bool hash_match_found;
+
     /**
      * @brief Sends given CMDU message to the slave.
      *
@@ -90,6 +156,13 @@ private:
      * @param cmdu_rx Received CMDU to be handled.
      */
     void handle_cmdu_ieee1905_1_message(ieee1905_1::CmduMessageRx &cmdu_rx);
+
+    /**
+     * @brief Handles Proxied Encap message received from controller.
+     *
+     * @param cmdu_rx Received CMDU to be handled.
+     */
+    void handle_proxied_encap_dpp_message(ieee1905_1::CmduMessageRx &cmdu_rx);
 
     /**
      * @brief Handles DPP CCE Indication message.
