@@ -260,6 +260,10 @@ init_logger(const std::string &file_name, const beerocks::config_file::SConfigLo
         beerocks::os_utils::redirect_console_std(log_config.files_path + file_name + "_std.log");
     }
 
+    if (logger->get_syslog_enabled()) {
+        logger->set_syslog_ident("prplmesh");
+    }
+
     return logger;
 }
 

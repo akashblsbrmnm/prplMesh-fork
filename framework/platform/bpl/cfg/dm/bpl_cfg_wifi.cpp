@@ -152,6 +152,23 @@ int cfg_get_wifi_params(const std::string &iface, struct BPL_WLAN_PARAMS *wlan_p
     return RETURN_OK;
 }
 
+int cfg_get_wifi_universal_index(const std::string &iface, int &index)
+{
+    index = -1;
+
+    std::string radio_path;
+    if (!m_ambiorix_cl.resolve_path(wbapi_utils::search_path_radio_by_iface(iface), radio_path))
+        return RETURN_ERR;
+
+    size_t pos = radio_path.find_last_of("0123456789");
+    if (pos == std::string::npos)
+        return RETURN_ERR;
+
+    index = radio_path[pos] - '1';
+
+    return RETURN_OK;
+}
+
 bool bpl_cfg_get_wireless_settings(std::list<son::wireless_utils::sBssInfoConf> &wireless_settings)
 {
     auto aps =
