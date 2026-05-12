@@ -43,4 +43,3 @@ inline void set_link_mapping_size(uint8_t &control, uint8_t val)
 }
 
 } // namespace tid_to_link_utils
-

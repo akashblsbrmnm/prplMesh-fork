@@ -438,6 +438,8 @@ bool ServicePrioritizationTask::send_service_prio_config(
 bool ServicePrioritizationTask::handle_tid_to_link_mapping_policy_tlv(
     std::shared_ptr<wfa_map::tlvTidToLinkMappingPolicy> tlvTidToLinkMapping)
 {
+    LOG(INFO) << "Received TID-to-Link Mapping Policy TLV";
+
     if (!tlvTidToLinkMapping) {
         LOG(ERROR) << "Invalid Tid-To-Link-Mapping TLV";
         return false;
@@ -447,7 +449,7 @@ bool ServicePrioritizationTask::handle_tid_to_link_mapping_policy_tlv(
     sMacAddr mld_mac = tlvTidToLinkMapping->mld_mac_addr();
 
     //Select correct DB map
-    bool is_bsta = tlvTidToLinkMapping->is_bsta_config().is_bsta_mld;
+    bool is_bsta     = tlvTidToLinkMapping->is_bsta_config().is_bsta_mld;
     auto &target_map = is_bsta ? db->service_prioritization.bsta_mld_client
                                : db->service_prioritization.ap_mld_client;
 
@@ -466,10 +468,10 @@ bool ServicePrioritizationTask::handle_tid_to_link_mapping_policy_tlv(
 
     for (size_t i = 0; i < tlvTidToLinkMapping->num_mapping(); i++) {
         auto mapping_tuple = tlvTidToLinkMapping->mapping(i);
-        if (!std::get<0>(mapping_tuple)){
+        if (!std::get<0>(mapping_tuple)) {
             LOG(ERROR) << "Invalid Mapping Index" << i;
-	    continue;
-	}
+            continue;
+        }
 
         auto &mapping                                   = std::get<1>(mapping_tuple);
         beerocks::AgentDB::sTidToLinkMappingEntry entry = {};
@@ -481,13 +483,13 @@ bool ServicePrioritizationTask::handle_tid_to_link_mapping_policy_tlv(
         uint8_t control   = 0;
         tid_to_link_utils::set_direction(control, controlField->tid_to_link_control().direction);
         tid_to_link_utils::set_default_link_mapping(
-	    control, controlField->tid_to_link_control().default_link_mapping);
+            control, controlField->tid_to_link_control().default_link_mapping);
         tid_to_link_utils::set_mapping_switch_time(
-	    control, controlField->tid_to_link_control().mapping_switch_time_present);
+            control, controlField->tid_to_link_control().mapping_switch_time_present);
         tid_to_link_utils::set_expected_duration_present(
-	    control, controlField->tid_to_link_control().expected_duration_present);
+            control, controlField->tid_to_link_control().expected_duration_present);
         tid_to_link_utils::set_link_mapping_size(
-	    control, controlField->tid_to_link_control().link_mapping_size);
+            control, controlField->tid_to_link_control().link_mapping_size);
         entry.tid_to_link_control_field = control;
 
         // Presence bitmap
@@ -500,11 +502,11 @@ bool ServicePrioritizationTask::handle_tid_to_link_mapping_policy_tlv(
         }
         // TID → Link Mapping Parsing
         uint8_t tid_mapping_count = mapping.tid_to_link_mapping_length();
-	if (tid_mapping_count == 0) {
+        if (tid_mapping_count == 0) {
             LOG(WARNING) << "No TID Mappings Present";
-	    continue;
-	}
-        uint8_t tid_index         = 0;
+            continue;
+        }
+        uint8_t tid_index = 0;
         for (uint8_t tid = 0; tid < 8; tid++) {
             // Check presence bitmap
             if (!(presence & (1 << tid)))

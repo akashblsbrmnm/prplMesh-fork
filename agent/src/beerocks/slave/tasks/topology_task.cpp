@@ -1211,6 +1211,7 @@ bool TopologyTask::add_assoc_sta_mld_config_reports()
 
 bool TopologyTask::add_tid_to_link_mapping_policy_tlv()
 {
+    LOG(INFO) << "Adding TID-to-Link Mapping Policy TLV to Topology Response";
     auto db = AgentDB::get();
     for (const auto &ap_pair : db->service_prioritization.ap_mld_client) {
         const auto &inner_map = ap_pair.second;
