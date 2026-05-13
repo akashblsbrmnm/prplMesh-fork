@@ -1112,7 +1112,7 @@ bool ap_wlan_hal_whm::generate_connected_clients_events(
             continue;
         }
         //Lets iterate through all instances
-        for (auto &associated_device_pwhm : *associated_devices_pwhm) {
+        for (const auto &associated_device_pwhm : *associated_devices_pwhm) {
             bool is_active;
             if (!associated_device_pwhm.second.read_child(is_active, "Active") || !is_active) {
                 // we are only interested in connected stations
@@ -1210,6 +1210,8 @@ bool ap_wlan_hal_whm::generate_connected_clients_events(
                     };
                 }
             }
+
+            base_wlan_hal_whm::update_station_path(mac_addr, associated_device_pwhm.first);
 
             LOG(DEBUG) << "Pushing STA_Connected event for MAC: " << msg->params.mac
                        << ", BSSID: " << msg->params.bssid
@@ -1726,11 +1728,16 @@ bool ap_wlan_hal_whm::process_sta_connected_event(
                 }
             }
 
+            base_wlan_hal_whm::update_station_path(sta_mac, sta_path);
+
             LOG(DEBUG) << "Pushing STA_Connected event for MAC: " << msg->params.mac
                        << ", BSSID: " << msg->params.bssid
                        << ", is_mlo: " << int(msg->params.is_mlo)
                        << ", num_affiliated: " << int(msg->params.num_affiliated_sta);
             event_queue_push(Event::STA_Connected, msg_buff);
+        } else {
+            // connected == false
+            base_wlan_hal_whm::remove_station_path(sta_mac);
         }
     } else if (key == "WdsInterfaceName") {
         const auto bssid          = tlvf::mac_from_string(m_radio_info.available_vaps[vap_id].mac);
