@@ -204,9 +204,24 @@ bool bpl_cfg_get_wireless_settings(std::list<son::wireless_utils::sBssInfoConf> 
         LOG(DEBUG) << "bpl_cfg_get_wireless_settings: vap_type is "
                    << eVapType_str(configuration.vap_type) << " for SSID=" << configuration.ssid;
 
+        // Reading Enable of the Radio associated with AP
+        bool radio_enable;
+        std::string radio_path = wbapi_utils::get_path_radio_reference(ap);
+        if (!radio_path.empty()) {
+            AmbiorixVariantSmartPtr radio_enable_obj =
+                m_ambiorix_cl.get_param(radio_path, "Enable");
+            if (!radio_enable_obj || !radio_enable_obj->get(radio_enable)) {
+                LOG(ERROR) << "Failed to read Enable from radio";
+                radio_enable = false;
+            }
+        } else {
+            LOG(ERROR) << "Failed to get RadioReference for AP";
+            continue;
+        }
+
         bool ap_enable = false;
         ap.read_child(ap_enable, "Enable");
-        if (ap_enable && bpl_cfg_get_wifi_credentials(iface, configuration)) {
+        if (ap_enable && radio_enable && bpl_cfg_get_wifi_credentials(iface, configuration)) {
             LOG(DEBUG) << "add " << configuration.ssid << " to wireless settings size "
                        << wireless_settings.size() << " path " << it.first;
             configuration.bss_index = bss_index_generator++;
