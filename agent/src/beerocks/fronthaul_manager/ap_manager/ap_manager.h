@@ -19,6 +19,9 @@
 #include <bcl/network/file_descriptor.h>
 #include <beerocks/tlvf/beerocks_message_apmanager.h>
 
+#include <tlvf/wfa_map/tlv1905EncapDpp.h>
+#include <tlvf/wfa_map/tlvDppChirpValue.h>
+
 #include <atomic>
 #include <list>
 
@@ -91,6 +94,50 @@ private:
      */
     void handle_cmdu_ieee1905_1_message(ieee1905_1::CmduMessageRx &cmdu_rx);
 
+    struct sEnrolleeInfo {
+        sMacAddr mac;
+        std::vector<uint8_t> auth_frame;
+        std::vector<uint8_t> hash;
+        wfa_map::tlv1905EncapDpp::sFlags flags;
+    };
+    std::map<std::array<uint8_t, 6>, sEnrolleeInfo> m_enrollee_auth_map;
+
+    /**
+     * @brief   Saves the DPP auth request from the em+ controller.
+     *
+     * @param   encap_1905_dpp_tlv 1905 Encap DPP TLV
+     * @param   chirp_tlv DPP chirp value TLV
+     *
+     * This function is used to store the DPP auth request
+     * from the em+ controller so that it can be used later to send the DPP auth request.
+     * The function checks if the enrollee is already in the map, if not it adds it.
+     * If the enrollee is already in the map, it updates the auth_frame and hash.
+     */
+    void
+    store_enrollee_auth_request(const std::shared_ptr<wfa_map::tlv1905EncapDpp> &encap_1905_dpp_tlv,
+                                const std::shared_ptr<wfa_map::tlvDppChirpValue> &chirp_tlv);
+
+    /**
+     * @brief Sends DPP authentication request to the enrollee.
+     *
+     * @param vap_iface_name The interface name to send the DPP authentication request.
+     * @param dst The destination MAC address of the enrollee.
+     * @param encap_body The DPP authentication request frame.
+     * @param encap_body_len The length of the DPP authentication request frame.
+     * @return true on success and false otherwise.
+     *
+     * This function is used to send the DPP authentication request to the enrollee.
+     */
+    bool send_dpp_frame_to_enrollee(const std::string &vap_iface_name, const sMacAddr &dst,
+                                    const uint8_t *encap_body, size_t encap_body_len);
+
+    /**
+     * @brief Handles Proxied Encap message received from controller.
+     *
+     * @param cmdu_rx Received CMDU to be handled.
+     */
+    void handle_proxied_encap_dpp_message(ieee1905_1::CmduMessageRx &cmdu_rx);
+
     /**
      * @brief Handles DPP CCE Indication message.
      *
@@ -154,6 +201,19 @@ private:
      * @return true on success and false otherwise.
      */
     bool ap_manager_fsm(bool &continue_processing);
+
+    /**
+     * @brief Constructs a complete DPP Public Action frame from the given attributes.
+     *
+     * This function takes a vector of DPP attributes in binary format and builds a complete
+     * DPP Public Action frame suitable for transmission over the air.
+     *
+     * @param input A vector containing the binary-encoded DPP attributes.
+     * @param frame_type DPP frame type to encode in the header
+     * @return A vector of bytes representing the full DPP Public Action frame.
+     */
+    std::vector<uint8_t> build_dpp_full_frame(const std::vector<uint8_t> &input,
+                                              wfa_map::tlv1905EncapDpp::eFrameType frame_type);
 
     bool hal_event_handler(bwl::base_wlan_hal::hal_event_ptr_t event_ptr);
     void handle_hostapd_attached();

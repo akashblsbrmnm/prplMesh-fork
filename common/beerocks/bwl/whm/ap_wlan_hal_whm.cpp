@@ -20,6 +20,7 @@
 #include <math.h>
 #include <numeric>
 #include <sstream>
+#include <tlvf/wfa_map/tlv1905EncapDpp.h>
 #include <vector>
 using namespace beerocks;
 using namespace wbapi;
@@ -39,7 +40,7 @@ constexpr char CODE_INSUFFICIENT_BANDWIDTH[] = "33";
 /////////////////////////// Local Module Functions ///////////////////////////
 //////////////////////////////////////////////////////////////////////////////
 
-static ap_wlan_hal::Event wpaCtrl_to_bwl_event(const std::string &opcode)
+static ap_wlan_hal::Event wpaCtrl_to_bwl_event(const std::string &opcode, parsed_line_t &obj)
 {
     if (opcode == "DFS-CAC-START") {
         return ap_wlan_hal::Event::DFS_CAC_Started;
@@ -63,6 +64,18 @@ static ap_wlan_hal::Event wpaCtrl_to_bwl_event(const std::string &opcode)
         return ap_wlan_hal::Event::AP_Sta_Possible_Psk_Mismatch;
     } else if (opcode == "ACL-DENY") {
         return ap_wlan_hal::Event::ACL_DENY;
+    } else if (opcode == "DPP-CHIRP-RX") {
+        return ap_wlan_hal::Event::DPP_PRESENCE_ANNOUNCEMENT;
+    } else if (opcode == "DPP-RX") {
+        auto type =
+            static_cast<wfa_map::tlv1905EncapDpp::eFrameType>(std::stoi(std::string{obj["type"]}));
+        if (type == wfa_map::tlv1905EncapDpp::eFrameType::DPP_AUTHENTICATION_RESPONSE) {
+            return ap_wlan_hal::Event::DPP_AUTHENTICATION_RESPONSE;
+        } else if (type == wfa_map::tlv1905EncapDpp::eFrameType::DPP_CONFIGURATION_RESULT) {
+            return ap_wlan_hal::Event::DPP_CONFIGURATION_RESULT;
+        }
+    } else if (opcode == "DPP-CONF-REQ-RX") {
+        return ap_wlan_hal::Event::DPP_CONFIGURATION_REQUEST;
     }
 
     return ap_wlan_hal::Event::Invalid;
@@ -1351,6 +1364,39 @@ bool ap_wlan_hal_whm::set_disabled_subchannels(uint16_t bitmap)
 bool ap_wlan_hal_whm::set_cce_indication(uint16_t advertise_cce)
 {
     LOG(DEBUG) << "ap_wlan_hal_whm: set_cce_indication, advertise_cce=" << advertise_cce;
+
+    AmbiorixVariant arg(AMXC_VAR_ID_HTABLE);
+    arg.add_child("CCEAdvertisementEnabled", advertise_cce == 1);
+
+    for (const auto &vap_it : m_vapsExtInfo) {
+        const auto &ap_path = vap_it.second.path;
+
+        auto ap = m_ambiorix_cl.get_object(ap_path);
+        if (!ap) {
+            LOG(ERROR) << "Failed to get object for " << ap_path;
+            continue;
+        }
+
+        // skip if vap_type is not HOME
+        if (wbapi_utils::vap_type_from_custom_alias(wbapi_utils::get_custom_alias(*ap)) !=
+            eVapType::HOME) {
+            continue;
+        }
+
+        // skip if ap is disabled
+        bool ap_enabled = false;
+        if (!ap->read_child(ap_enabled, "Enable") || !ap_enabled) {
+            continue;
+        }
+
+        if (!m_ambiorix_cl.update_object(ap_path, arg)) {
+            LOG(ERROR) << "Failed to update CCEAdvertisementEnabled for " << ap_path;
+            return false;
+        }
+        LOG(DEBUG) << "set CCE indication for " << ap_path << " to "
+                   << (advertise_cce == 1 ? "enabled" : "disabled");
+    }
+
     return true;
 }
 
@@ -1886,7 +1932,7 @@ bool ap_wlan_hal_whm::process_wpa_ctrl_event(const beerocks::wbapi::AmbiorixVari
         return false;
     }
 
-    auto event = wpaCtrl_to_bwl_event(opcode);
+    auto event = wpaCtrl_to_bwl_event(opcode, parsed_obj);
 
     switch (event) {
 
@@ -2086,6 +2132,77 @@ bool ap_wlan_hal_whm::process_wpa_ctrl_event(const beerocks::wbapi::AmbiorixVari
         msg->status = beerocks::string_utils::stoi(status_str);
         msg->reason = beerocks::string_utils::stoi(reason_str);
         LOG(DEBUG) << "STA connection failure: status=" << msg->status << " reason=" << msg->reason;
+
+        // Add the message to the queue
+        event_queue_push(event, msg_buff);
+        break;
+    }
+    case Event::DPP_PRESENCE_ANNOUNCEMENT: {
+        LOG(DEBUG) << "DPP PRESENCE ANNOUNCEMENT";
+        auto msg_buff = ALLOC_SMART_BUFFER(sizeof(sACTION_APMANAGER_DPP_PRESENCE_ANNOUNCEMENT));
+        auto msg = reinterpret_cast<sACTION_APMANAGER_DPP_PRESENCE_ANNOUNCEMENT *>(msg_buff.get());
+        LOG_IF(!msg, FATAL) << "Memory allocation failed!";
+
+        // Initialize the message
+        memset(msg_buff.get(), 0, sizeof(sACTION_APMANAGER_DPP_PRESENCE_ANNOUNCEMENT));
+        msg->enrollee_mac = tlvf::mac_from_string(parsed_obj["src"]);
+        strncpy(msg->hash, parsed_obj["hash"].c_str(), sizeof(msg->hash) - 1);
+        msg->hash[sizeof(msg->hash) - 1] = '\0';
+
+        strncpy(msg->vap_iface, interface.c_str(), sizeof(msg->vap_iface) - 1);
+        msg->vap_iface[sizeof(msg->vap_iface) - 1] = '\0';
+
+        // Add the message to the queue
+        event_queue_push(event, msg_buff);
+        break;
+    }
+    case Event::DPP_AUTHENTICATION_RESPONSE: {
+        LOG(DEBUG) << "DPP AUTHENTICATION RESPONSE";
+        size_t len = parsed_obj["buf"].size();
+        auto msg_buff =
+            ALLOC_SMART_BUFFER(sizeof(sACTION_APMANAGER_DPP_AUTHENTICATION_RESPONSE) + len + 1);
+        auto msg =
+            reinterpret_cast<sACTION_APMANAGER_DPP_AUTHENTICATION_RESPONSE *>(msg_buff.get());
+        LOG_IF(!msg, FATAL) << "Memory allocation failed!";
+
+        memset(msg_buff.get(), 0, sizeof(sACTION_APMANAGER_DPP_AUTHENTICATION_RESPONSE) + len + 1);
+        msg->enrollee_mac = tlvf::mac_from_string(parsed_obj["src"]);
+        memcpy(msg->buf, parsed_obj["buf"].c_str(), len);
+        msg->buf[len] = '\0';
+
+        // Add the message to the queue
+        event_queue_push(event, msg_buff);
+        break;
+    }
+    case Event::DPP_CONFIGURATION_REQUEST: {
+        LOG(DEBUG) << "DPP CONFIGURATION REQUEST";
+        size_t len = parsed_obj["buf"].size();
+        auto msg_buff =
+            ALLOC_SMART_BUFFER(sizeof(sACTION_APMANAGER_DPP_CONFIGURATION_REQUEST) + len + 1);
+        auto msg = reinterpret_cast<sACTION_APMANAGER_DPP_CONFIGURATION_REQUEST *>(msg_buff.get());
+        LOG_IF(!msg, FATAL) << "Memory allocation failed!";
+
+        memset(msg_buff.get(), 0, sizeof(sACTION_APMANAGER_DPP_CONFIGURATION_REQUEST) + len + 1);
+        msg->enrollee_mac = tlvf::mac_from_string(parsed_obj["src"]);
+        memcpy(msg->buf, parsed_obj["buf"].c_str(), len);
+        msg->buf[len] = '\0';
+
+        // Add the message to the queue
+        event_queue_push(event, msg_buff);
+        break;
+    }
+    case Event::DPP_CONFIGURATION_RESULT: {
+        LOG(DEBUG) << "DPP CONFIGURATION RESULT";
+        size_t len = parsed_obj["buf"].size();
+        auto msg_buff =
+            ALLOC_SMART_BUFFER(sizeof(sACTION_APMANAGER_DPP_CONFIGURATION_RESULT) + len + 1);
+        auto msg = reinterpret_cast<sACTION_APMANAGER_DPP_CONFIGURATION_RESULT *>(msg_buff.get());
+        LOG_IF(!msg, FATAL) << "Memory allocation failed!";
+
+        memset(msg_buff.get(), 0, sizeof(sACTION_APMANAGER_DPP_CONFIGURATION_RESULT) + len + 1);
+        msg->enrollee_mac = tlvf::mac_from_string(parsed_obj["src"]);
+        memcpy(msg->buf, parsed_obj["buf"].c_str(), len);
+        msg->buf[len] = '\0';
 
         // Add the message to the queue
         event_queue_push(event, msg_buff);
@@ -2673,6 +2790,35 @@ bool ap_wlan_hal_whm::change_radio_mode_config(
         event_queue_push(Event::AP_Attached);
     }
 
+    return true;
+}
+
+bool ap_wlan_hal_whm::send_management_frame(const std::string &dst_mac, const std::string &fc,
+                                            uint8_t channel, const std::string &frame_hex,
+                                            const std::string &vap_iface_name)
+{
+    std::string wifi_ap_path;
+    if (!m_ambiorix_cl.resolve_path(wbapi_utils::search_path_ap_by_iface(vap_iface_name),
+                                    wifi_ap_path)) {
+        LOG(ERROR) << "Failed to resolve AP path!";
+        return false;
+    }
+
+    AmbiorixVariant args(AMXC_VAR_ID_HTABLE), result;
+    args.add_child("mac", dst_mac);
+    args.add_child("fc", fc);
+    args.add_child("channel", channel);
+    args.add_child("data", frame_hex);
+
+    LOG(INFO) << "sendManagementFrame info: mac=" << dst_mac << " fc=" << fc
+              << " channel=" << int(channel) << " data=" << frame_hex
+              << " iface_name=" << vap_iface_name;
+
+    bool ret = m_ambiorix_cl.call(wifi_ap_path, "sendManagementFrame", args, result);
+    if (!ret) {
+        LOG(ERROR) << "sendManagementFrame() failed!" << wifi_ap_path;
+        return false;
+    }
     return true;
 }
 

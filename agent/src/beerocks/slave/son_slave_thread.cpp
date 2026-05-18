@@ -286,6 +286,8 @@ bool slave_thread::thread_init()
             ieee1905_1::eMessageType::TRIGGER_CHANNEL_SWITCH_ANNOUNCEMENT_REQUEST_MESSAGE,
             ieee1905_1::eMessageType::CLIENT_ASSOCIATION_CONTROL_REQUEST_MESSAGE,
             ieee1905_1::eMessageType::CLIENT_STEERING_REQUEST_MESSAGE,
+            ieee1905_1::eMessageType::CHIRP_NOTIFICATION_MESSAGE,
+            ieee1905_1::eMessageType::PROXIED_ENCAP_DPP_MESSAGE,
             // Controller's messages which are used to update connectivity
             ieee1905_1::eMessageType::ACK_MESSAGE,
             ieee1905_1::eMessageType::LINK_METRIC_QUERY_MESSAGE,
@@ -973,6 +975,12 @@ bool slave_thread::handle_cmdu_ap_manager_ieee1905_1_message(const std::string &
     auto cmdu_message_type = cmdu_rx.getMessageType();
     switch (cmdu_message_type) {
     // Forward unhandled messages to the backhaul manager (probably headed to the controller)
+    case ieee1905_1::eMessageType::PROXIED_ENCAP_DPP_MESSAGE:
+        if (!m_task_pool.handle_cmdu(cmdu_rx, 0, {}, {}, fd)) {
+            LOG(ERROR) << "Failed to handle PROXIED_ENCAP_DPP_MESSAGE in ProxyAgentDppTask";
+            return false;
+        }
+        return true;
     default:
         const auto mid = cmdu_rx.getMessageId();
         LOG(DEBUG) << "Forwarding ieee1905 message " << int(cmdu_message_type)
