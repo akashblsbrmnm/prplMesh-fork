@@ -720,6 +720,135 @@ amxd_status_t trigger_set_spatial_reuse(amxd_object_t *object, amxd_function_t *
     return amxd_status_ok;
 }
 
+/**
+ * @brief Initiates setting Channel Selection parameters with the Creation TLV at the current Radio and the given parameters
+ *
+ * Example of usage:
+ * ubus call Device.WiFi.DataElements.Network.Device.1.Radio.1 ChannelSelectionRequest 
+ * '{"Class":{"1": {"Channel": {"1": {"Channel":1,"Preference":1}}, "OpClass":81}}}'
+ *
+ */
+amxd_status_t channel_selection_request(amxd_object_t *object, amxd_function_t *func,
+                                        amxc_var_t *args, amxc_var_t *ret)
+{
+    auto controller_ctx = g_database->get_controller_ctx();
+    const auto u8_max   = std::numeric_limits<uint8_t>::max();
+    const auto u8_bits  = std::numeric_limits<uint8_t>::digits;
+    const auto u8_mask  = (1U << u8_bits) - 1;
+    const auto u16_bits = std::numeric_limits<uint16_t>::digits;
+
+    /* This really should always hold true but this formalizes the
+     * bitmask-shifting used to generate map keys in preference_map.
+     */
+    static_assert((u8_bits * 2) == u16_bits,
+                  "required to pack op_class + preference into uint16_t");
+
+    if (!controller_ctx) {
+        LOG(ERROR) << "Failed to get controller context.";
+        return amxd_status_unknown_error;
+    }
+
+    amxc_var_t radio_mac;
+    amxc_var_init(&radio_mac);
+    amxd_object_get_param(object, "ID", &radio_mac);
+    std::string radio_mac_str = amxc_var_constcast(cstring_t, &radio_mac);
+    amxc_var_clean(&radio_mac);
+
+    if (radio_mac_str.empty()) {
+        LOG(ERROR) << "radio_mac is empty";
+        return amxd_status_parameter_not_found;
+    }
+
+    sMacAddr radio_uid = tlvf::mac_from_string(radio_mac_str);
+    amxc_var_clean(ret);
+
+    std::unordered_map<uint16_t /* opclass 0xff00, preference 0x00ff */,
+                       std::vector<uint8_t> /* channels */
+                       >
+        preference_map;
+
+    const amxc_var_t *classes = GET_ARG(args, "Class");
+    amxc_var_for_each(class_instance, classes)
+    {
+        amxc_var_t *opclass_var = GET_ARG(class_instance, "OpClass");
+        amxc_var_t *channel_var = GET_ARG(class_instance, "Channel");
+        if (opclass_var == NULL)
+            continue;
+
+        const uint32_t opclass_val     = amxc_var_dyncast(uint32_t, opclass_var);
+        const uint32_t max_opclass_val = u8_max;
+
+        if (opclass_val > max_opclass_val) {
+            LOG(WARNING) << "OpClass value " << opclass_val << " is out of range";
+            return amxd_status_invalid_arg;
+        }
+
+        if (channel_var) {
+            const amxc_var_t *channels = channel_var;
+            amxc_var_for_each(channel_instance, channels)
+            {
+                amxc_var_t *channel_num_var  = GET_ARG(channel_instance, "Channel");
+                amxc_var_t *channel_pref_var = GET_ARG(channel_instance, "Preference");
+                if (channel_num_var == NULL)
+                    continue;
+                if (channel_pref_var == NULL)
+                    continue;
+
+                const uint32_t channel_num     = amxc_var_dyncast(uint32_t, channel_num_var);
+                const uint32_t pref            = amxc_var_dyncast(uint32_t, channel_pref_var);
+                const uint32_t max_channel_num = u8_max;
+                const uint32_t max_pref        = (uint32_t)eChannelPreferenceRankingConsts::BEST;
+
+                if (channel_num > max_channel_num) {
+                    LOG(WARNING) << "Channel number value " << channel_num << " is out of range";
+                    return amxd_status_invalid_arg;
+                }
+
+                if (pref > max_pref) {
+                    LOG(WARNING) << "Preference value " << pref << " is out of range";
+                    return amxd_status_invalid_arg;
+                }
+
+                const uint16_t pref_key = (opclass_val << u8_bits) | pref;
+                preference_map[pref_key].push_back((uint8_t)channel_num);
+            }
+        }
+    }
+
+    /* This virtually compresses the per-channel preferences
+     * into per-opclass preferences. Not only reduces the
+     * report size on the wire, it makes it easier to
+     * inspect too.
+     */
+    std::vector<std::tuple<uint8_t, uint8_t, std::vector<uint8_t>>> preferences;
+    for (const auto &preference : preference_map) {
+        const uint8_t op_class                 = (preference.first >> u8_bits) & u8_mask;
+        const uint8_t preference_value         = preference.first & u8_mask;
+        const std::vector<uint8_t> it_channels = preference.second;
+        std::stringstream channels_ss;
+
+        for (const auto &chan : it_channels) {
+            channels_ss << (uint32_t)chan << " ";
+        }
+
+        LOG(DEBUG) << "Final preference to send: "
+                   << "Radio: " << radio_mac_str << " OpClass: " << (uint32_t)op_class
+                   << " Preference: " << (uint32_t)preference_value
+                   << " Channels: " << channels_ss.rdbuf();
+
+        const std::tuple<uint8_t, uint8_t, std::vector<uint8_t>> channel_preference = {
+            (uint8_t)op_class, preference_value, it_channels};
+        preferences.push_back(channel_preference);
+    }
+
+    if (!controller_ctx->trigger_channel_selection_request(radio_uid, preferences)) {
+        LOG(ERROR) << "Failed to set channel selection parameters";
+        return amxd_status_unknown_error;
+    }
+
+    return amxd_status_ok;
+}
+
 // VBSS Functions
 
 /**
@@ -1420,6 +1549,9 @@ std::vector<beerocks::nbapi::sFunctions> get_func_list(void)
          btm_request},
         {"trigger_set_spatial_reuse", DATAELEMENTS_ROOT_DM ".Network.Device.Radio.SetSpatialReuse",
          trigger_set_spatial_reuse},
+        {"channel_selection_request",
+         DATAELEMENTS_ROOT_DM ".Network.Device.Radio.ChannelSelectionRequest",
+         channel_selection_request},
         {"update_vbss_capabilities", DATAELEMENTS_ROOT_DM ".Network.Device.UpdateVBSSCapabilities",
          update_vbss_capabilities},
         {"trigger_vbss_creation", DATAELEMENTS_ROOT_DM ".Network.Device.Radio.TriggerVBSSCreation",
