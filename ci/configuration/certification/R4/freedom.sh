@@ -83,6 +83,10 @@ ba-cli "WiFi.Radio.[OperatingFrequencyBand == \"2.4GHz\"].OperatingStandards=\"b
 ba-cli "WiFi.Radio.[OperatingFrequencyBand == \"5GHz\"].OperatingStandards=\"a,n,ac,ax\""
 ba-cli "WiFi.Radio.[OperatingFrequencyBand == \"6GHz\"].OperatingStandards=\"ax\""
 
+# Enable WDS for all radios and BSSes used by certification tests.
+ba-cli "WiFi.Radio.*.WDS_Mode=1"
+ba-cli "WiFi.AccessPoint.*.WDSEnable=1"
+
 # Don't hide the BH AP SSID (PPW-1399)
 ba-cli WiFi.AccessPoint.*.SSIDAdvertisementEnabled=1
 
