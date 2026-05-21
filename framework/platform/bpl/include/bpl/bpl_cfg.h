@@ -169,6 +169,9 @@ constexpr int DEFAULT_MULTI_AP_PROFILE = 2;
 // Link metrics tasks send request with this interval.
 constexpr std::chrono::seconds DEFAULT_LINK_METRICS_REQUEST_INTERVAL_VALUE_SEC{60};
 
+/** IEEE1905 task requests with this interval. */
+constexpr std::chrono::seconds DEFAULT_HIGHER_LAYER_REQUEST_INTERVAL_VALUE_SEC{60};
+
 // Default Linux Lan interface names. It needs to be space separated.
 constexpr char DEFAULT_LINUX_LAN_INTERFACE_NAMES[] =
     "eth0_1 eth0_2 eth0_3 eth0_4 lan0 lan1 lan2 lan3";
@@ -939,6 +942,14 @@ bool bpl_cfg_get_mld_info_config(const std::string &ssid, int8_t mld_id,
 bool cfg_get_link_metrics_request_interval(std::chrono::seconds &link_metrics_request_interval_sec);
 
 /**
+ * @brief Reads higher layer request interval configuration for periodic requests from agents.
+ *
+ * @param [out] higher_layer_request_interval_sec Interval for periodic higher layer request.
+ * @return true on success, otherwise false
+ */
+bool cfg_get_higher_layer_request_interval(std::chrono::seconds &higher_layer_request_interval_sec);
+
+/**
  * @brief Sets link metrics request interval configuration for periodic requests from agents.
  *
  * @param [in] link_metrics_request_interval_sec Interval for periodic link metrics request to set.
@@ -1075,6 +1086,21 @@ bool cfg_get_clients_measurement_mode(eClientsMeasurementMode &clients_measureme
  */
 bool bpl_cfg_get_monitored_BSSs_by_radio_iface(const std::string &iface,
                                                std::set<std::string> &monitored_BSSs);
+
+/**
+ * @brief Retrieves a string parameter from the DeviceInfo data model object.
+ *
+ * This function connects to the Ambiorix ubus client to fetch a specific
+ * attribute from the "DeviceInfo." object. If the object or
+ * parameter is not found, the value is set to "invalid".
+ *
+ * @param[in] attr The name of the attribute (parameter) to read from DeviceInfo.
+ * @param[out] value Reference to a string where the retrieved value will be stored.
+ * Set to "invalid" on failure.
+ *
+ * @return true if the parameter was successfully read, false otherwise.
+ */
+bool get_string_from_device_info_dm(const std::string &attr, std::string &value);
 
 /**
  * @brief Get a string identifying the particular device that is unique for the indicated model
