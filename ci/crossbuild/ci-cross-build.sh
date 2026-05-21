@@ -163,10 +163,23 @@ function ci_try_pack_hosttools() {
 
 function ci_build() {
   pushd "${prplos}"
+  export CCACHE_DIR="/ccache/${target}"
+  export CCACHE_CONFIGPATH2="/ccache/${target}/ccache.conf"
+  rm "${CCACHE_CONFIGPATH2}" || true
+  touch "${CCACHE_CONFIGPATH2}"
+{
+  printf "compiler_type=gcc"
+  printf "depend_mode=true"
+  printf "sloppiness=file_macro,locale,time_macros,include_file_ctime,include_file_mtime"
+} >> "${CCACHE_CONFIGPATH2}"
+
   time make -j "$(nproc)" tools/install
   time make -j "$(nproc)" download
   time make -j "$(nproc)" toolchain/install
   time make -j "$(nproc)" world
+  staging_dir/host/bin/ccache -vv --show-stats || true
+  staging_dir/host/bin/ccache --zero-stats || true
+
   popd
 }
 
