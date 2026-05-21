@@ -67,6 +67,8 @@ option (ENABLE_VBSS "Build with Virtual BSS support" ON)
 
 option(USE_PRPLMESH_WHM "Use prplMesh Wireless Hardware Manager" ON)
 
+option(REGENERATE_TLVS "Generate C code from YAML files to make TLV classes" OFF)
+
 ## Generic checks and defaults
 
 include(FindPkgConfig)
