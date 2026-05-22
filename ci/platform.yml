@@ -57,13 +57,42 @@ build-for-freedom:
     - freedom-build
 
 build-for-mozart:
-  extends: .build-for-openwrt
+  stage: build
+  image: registry.gitlab.com/prpl-foundation/prplos/prplos/prpl-nightly/builder:latest
   variables:
-    TARGET_DEVICE: "mozart"
+    ENV_BOARD_TARGET: "mozart"
+    ENV_PRPLOS_DIR: "/builds/prplos"
+    ENV_PRPLOS_COMMIT: ""
+    ENV_CACHE_DROP: ""
+  script:
+    - |
+      sudo chown builder:builder /htcache /dlcache /ccache 
+      if [ "${ENV_CACHE_DROP}x" == "yesx" ]; then
+        if [ "${RUNNER_CACHE_ENABLED}x" == "yesx" ]; then
+          rm -rf /htcache/* || true
+          rm -rf /dlcache/* || true
+          rm -rf /ccache/* || true
+        fi
+      fi
+    - ./ci/crossbuild/ci-cross-build.sh
+  after_script:
+    - set +e
+    - cp -r "${ENV_PRPLOS_DIR}/logs" "${CI_PROJECT_DIR}/"
+    - mkdir -p "${CI_PROJECT_DIR}/build/mozart"
+    - find "${ENV_PRPLOS_DIR}/bin/targets/mediatek/filogic/" -maxdepth 1 -type f -exec cp {} "${CI_PROJECT_DIR}/build/mozart/" \;
+    - find "${ENV_PRPLOS_DIR}/bin/" -name 'prplmesh_*.ipk' -exec cp -v {} "${CI_PROJECT_DIR}/build/mozart/prplmesh.ipk" \;
+    - cp "${ENV_PRPLOS_DIR}/.config" "${CI_PROJECT_DIR}/build/mozart/openwrt.config"
+    - cp "${ENV_PRPLOS_DIR}/files/etc/prplwrt-version" "${CI_PROJECT_DIR}/build/mozart/prplwrt-version"
+    - cp "${ENV_PRPLOS_DIR}/prplmesh.buildinfo" "${CI_PROJECT_DIR}/build/mozart/prplmesh.buildinfo"
+    - mv "${CI_PROJECT_DIR}/build/mozart/prplos-mediatek-filogic-arcadyan_mozart-squashfs-sysupgrade.itb" "${CI_PROJECT_DIR}/build/mozart/${MOZART_FULLIMAGE}"
   tags:
-    - shell
-    - docker-build
-    - mozart-build
+    - cross-build
+  artifacts:
+    paths:
+      - logs
+      - build
+    when: always
+  needs: []
 
 build-for-ospv2:
   extends: .build-for-openwrt
