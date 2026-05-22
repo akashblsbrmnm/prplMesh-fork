@@ -1731,5 +1731,42 @@ void base_wlan_hal_whm::populate_channels_max_tx_power()
     }
 }
 
+void base_wlan_hal_whm::update_station_path(const std::string &mac_addr, const std::string &path)
+{
+    std::string lc_mac(mac_addr);
+    std::transform(lc_mac.begin(), lc_mac.end(), lc_mac.begin(), ::tolower);
+
+    auto sta_it = m_station_paths.find(lc_mac);
+    if (sta_it == m_station_paths.end()) {
+        m_station_paths.emplace(lc_mac, path);
+    } else {
+        sta_it->second = path; //enforce the path
+    }
+}
+
+const std::string base_wlan_hal_whm::get_station_path(const std::string &mac_addr)
+{
+    std::string lc_mac(mac_addr);
+    std::transform(lc_mac.begin(), lc_mac.end(), lc_mac.begin(), ::tolower);
+
+    auto sta_it = m_station_paths.find(lc_mac);
+    if (sta_it == m_station_paths.end()) {
+        return {};
+    }
+    return sta_it->second;
+}
+
+void base_wlan_hal_whm::remove_station_path(const std::string &mac_addr)
+{
+    std::string lc_mac(mac_addr);
+    std::transform(lc_mac.begin(), lc_mac.end(), lc_mac.begin(), ::tolower);
+
+    auto sta_it = m_station_paths.find(lc_mac);
+    if (sta_it != m_station_paths.end()) {
+        m_station_paths.erase(sta_it);
+        // erase(iterator) because erase(key) can throw exceptions
+    }
+}
+
 } // namespace whm
 } // namespace bwl

@@ -125,8 +125,9 @@ protected:
     beerocks::wbapi::AmbiorixClient m_ambiorix_cl;
     std::unique_ptr<nl80211_client> m_iso_nl80211_client; //impl nl80211 client apis with whm dm
     std::string m_radio_path;
-    std::unordered_map<std::string, VAPExtInfo> m_vapsExtInfo; // key = vap_ifname
-    std::unordered_map<std::string, sStationInfo> m_stations;  // key = AssociatedDevice path
+    std::unordered_map<std::string, VAPExtInfo> m_vapsExtInfo;    // key = vap_ifname
+    std::unordered_map<std::string, sStationInfo> m_stations;     // key = AssociatedDevice path
+    std::unordered_map<std::string, std::string> m_station_paths; // key = mac, value = path
     void subscribe_to_radio_events();
     virtual bool process_radio_event(const std::string &interface, const std::string &key,
                                      const beerocks::wbapi::AmbiorixVariant *value);
@@ -173,6 +174,30 @@ protected:
      */
     virtual void process_rssi_eventing_event(const std::string &interface,
                                              beerocks::wbapi::AmbiorixVariant *value);
+
+    /**
+     * @brief Store datamodel path of a Station; should be called when we expect the path to change :
+     *
+     * @param[in] mac_addr : MACAddress of station;
+     * @param[in] path : datamodel path, including parent AccessPoint etc.
+     */
+    void update_station_path(const std::string &mac_addr, const std::string &path);
+
+    /**
+     * @brief Retrieve stored datamodel path of a Station;
+     *
+     * @param[in] mac_addr : MACAddress of station;
+     *
+     * @return datamodel path if known or empty string otherwise
+     */
+    const std::string get_station_path(const std::string &mac_addr);
+
+    /**
+     * @brief Erase {mac_addr: path} pair from m_stations
+     *
+     * @param[in] mac_addr MACAddress of station
+     */
+    void remove_station_path(const std::string &mac_addr);
 
     // Private data-members:
 private:
