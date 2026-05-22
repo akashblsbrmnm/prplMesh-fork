@@ -328,6 +328,16 @@ public:
     static std::string get_path_ssid_reference(const AmbiorixVariant &obj);
 
     /**
+     * @brief Normalize a reference path to the "WiFi.*" namespace.
+     * pWHM Radio/SSID/ProfileReference values may come with or without a leading
+     * "Device." prefix depending on the transport. Strip it so callers always work
+     * with paths in the unified "WiFi.*" namespace.
+     *
+     * @param[in,out] ref_path: reference path; "Device." prefix is stripped in place.
+     */
+    static void normalize_reference_path(std::string &ref_path);
+
+    /**
      * @brief get interface name of AccessPoint object data
      */
     static std::string get_ap_iface(const AmbiorixVariant &obj);
